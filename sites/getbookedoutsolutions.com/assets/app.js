@@ -764,7 +764,7 @@ window.boApplyBiz=function(o){
     src=P?org[4]:org[2];pos=P?org[5]:org[3];}
   if(v.getAttribute('src')!==src){v.setAttribute('src',src);v.dataset.poster=pos;if(v.getAttribute('poster'))v.setAttribute('poster',pos);try{v.load()}catch(e){}}
   var lead=sec.querySelector('.head .lead'); if(lead&&!lead.dataset.orig)lead.dataset.orig=lead.textContent;
-  if(lead)lead.textContent=mode==='inq'?'Recorded from example screens for Smith & Reed Law and Smith Heating, example businesses with made-up customers and numbers. Yours would carry your name and your way of writing.':lead.dataset.orig;
+  if(lead)lead.textContent=mode==='inq'?'Recorded from example screens for Smith & Reed Law and Smith Heating, example businesses. Yours would carry your name and your way of writing.':lead.dataset.orig;
 };
 function boBizInit(){var o=null;try{o=JSON.parse(sessionStorage.getItem('bo-biz')||'null')}catch(e){}
   if(o){var bp=document.querySelector('.bp');if(bp){var d=JSON.parse(bp.getAttribute('data-bp'));var m=d.filter(function(x){return x.n===o.n})[0];if(m){var inp=bp.querySelector('#bp-in');if(inp)inp.value=m.n;var line=bp.querySelector('.bp-line');if(line)line.innerHTML='<b>For '+m.n.toLowerCase().replace(/&/g,'&amp;')+':</b> <span>'+m.l+'.</span>';boApplyBiz(m);}}}}
