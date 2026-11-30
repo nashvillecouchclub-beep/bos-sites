@@ -8,7 +8,7 @@
 //   sends. A Durable Object runs one request at a time and every change here is made in memory first, then saved, with no
 //   other await in between, so two taps at the same moment (owner + office manager, client + desk) can never undo each other.
 // - KV (binding KV) is only for: link token -> client id (tok:), email -> client id (email:), the client id list (clients),
-//   rate-limit counters (rl:, lostrate:, lostip:) and the photos a client sends (photo:, too big for Durable Object values).
+//   lost-link counters (lostrate:, lostip:) and the photos a client sends (photo:, too big for Durable Object values).
 // - Desk-owned content and client-owned state are kept apart. A desk save never resets something the client already did
 //   (approved, asked for a change, to-do done, add-on interest, lead won/lost, their messages and priorities, vacation)
 //   unless the desk sets force:true on that item.
@@ -41,11 +41,13 @@ const UNDO_GRACE = 1500;                    // network slop for a late Undo tap
 export const SEND_AFTER = UNDO_MS + 2500;   // the alarm never sends before this, so a late Undo still wins
 export const BACKOFF_MIN = [1, 2, 5, 10, 30, 60];
 export const MAX_TRIES = 10;
+export const CLAIM_MS = 2 * 60 * 1000;      // a 'sending' claim older than this (restart mid-send) counts as a failed try
 const PHOTO_MAX = 4 * 1024 * 1024;
 const PHOTO_COUNT = 5;
 const BODY_MAX = 6 * 1024 * 1024;
 export const RATE_MAX = 30;                 // app actions per link per hour
-export const LOST_IP_MAX = 10;              // lost-link requests per IP per hour
+export const LOST_IP_MAX = 10;              // lost-link requests per visitor IP per hour
+export const LOST_PEER_MAX = 300;           // per direct caller IP per hour (front door traffic shares one address)
 export const WEEK_CAP = 5;                  // new posts + specials shown per Mon-Sun week (review replies are never held)
 const KEEP = 200;                           // client Emails / Priorities kept; older go to archive keys
 const ASSET_V = '20261202c';
@@ -53,6 +55,8 @@ const ASSET_V = '20261202c';
 export const KINDS = ['message', 'priority', 'rating', 'approve_post', 'change_post', 'approve_reply', 'change_reply', 'special',
   'business_update', 'photos', 'vacation', 'todo_done', 'addon_interest', 'referral', 'staff_link_add', 'staff_link_off',
   'lead_won', 'lead_lost', 'pause_request', 'cancel_request'];
+// Kinds that need an answer from us (the 1-business-day list). Plain approvals, to-do done etc. do not.
+export const NEEDS_REPLY = new Set(['message', 'priority', 'rating', 'business_update', 'photos', 'special', 'referral', 'pause_request', 'cancel_request', 'change_post', 'change_reply', 'addon_interest', 'staff_link_add']);
 const OWNER_ONLY = new Set(['staff_link_add', 'staff_link_off', 'pause_request', 'cancel_request']);
 const TRADE_ONLY = new Set(['lead_won', 'lead_lost']);
 const LABEL = { message: 'message', priority: 'priority', rating: 'rating', approve_post: 'post approved', change_post: 'post change',
@@ -280,9 +284,6 @@ async function action(req, env) {
   if (!TOKEN.test(token)) return json({ ok: false, error: 'bad link' }, 400);
   const t = await getTok(env, token);
   if (!t) return json({ ok: false, error: 'unknown link' }, 404);
-  const hour = new Date(now).toISOString().slice(0, 13);
-  const used = Number((await env.KV.get(`rl:${token}:${hour}`)) || 0);
-  if (used >= RATE_MAX) return json({ ok: false, error: 'too many', message: "You've sent a lot in the last hour. Please wait a little and try again, or email rickey@getbookedoutsolutions.com." }, 429);
   const kind = String(b.kind || '');
   const data = b.data && typeof b.data === 'object' ? { ...b.data } : {};
   let photos = null;
@@ -290,7 +291,6 @@ async function action(req, env) {
   const r = await room(env, t.cid, '/action', { role: t.role, token, kind, data });
   const j = await r.json();
   if (!r.ok) return json(j, r.status);
-  await env.KV.put(`rl:${token}:${hour}`, String(used + 1), { expirationTtl: 60 * 60 * 2 });
   if (photos) for (let i = 0; i < photos.length; i++) await putJ(env, `photo:${j.id}:${i}`, photos[i], { expirationTtl: 60 * 60 * 24 * 180 });
   return json(j);
 }
@@ -313,11 +313,17 @@ async function lostLink(req, env) {
   const email = str(b.email, 200).toLowerCase();
   const same = json({ ok: true, message: "If that email is on file, we'll send your link in a few minutes. Not there? Email rickey@getbookedoutsolutions.com." });
   if (!EMAIL.test(email)) return json({ ok: false, error: 'please type your email' }, 400);
-  const ip = (req.headers.get('cf-connecting-ip') || 'unknown').slice(0, 64);
+  // Per-IP limit. Through our site the Pages front door forwards the visitor's IP in x-bo-client-ip (it removes any copy
+  // the visitor sent). Someone calling this worker directly could fake that header, so the caller's own CF-Connecting-IP
+  // is also limited (higher cap, because every front-door request shares the front door's address).
   const hour = new Date(Date.now()).toISOString().slice(0, 13);
+  const ip = (req.headers.get('x-bo-client-ip') || req.headers.get('cf-connecting-ip') || 'unknown').slice(0, 64);
+  const peer = (req.headers.get('cf-connecting-ip') || 'unknown').slice(0, 64);
   const ipn = Number((await env.KV.get(`lostip:${ip}:${hour}`)) || 0);
-  if (ipn >= LOST_IP_MAX) return same;
+  const peern = Number((await env.KV.get(`lostpeer:${peer}:${hour}`)) || 0);
+  if (ipn >= LOST_IP_MAX || peern >= LOST_PEER_MAX) return same;
   await env.KV.put(`lostip:${ip}:${hour}`, String(ipn + 1), { expirationTtl: 60 * 60 * 2 });
+  await env.KV.put(`lostpeer:${peer}:${hour}`, String(peern + 1), { expirationTtl: 60 * 60 * 2 });
   const cid = await env.KV.get('email:' + email);
   if (!cid) return same;
   const day = new Date(Date.now()).toISOString().slice(0, 10);
@@ -402,12 +408,14 @@ export function businessDue(iso) {
 export class ClientRoom {
   constructor(state, env) {
     this.state = state; this.storage = state.storage; this.env = env;
-    this.rec = null; this.cs = null; this.tokens = {}; this.acts = new Map(); this.outs = new Map(); this.problems = [];
+    this.rec = null; this.cs = null; this.tokens = {}; this.acts = new Map(); this.outs = new Map(); this.problems = []; this.rl = {};
+    this.inflight = new Set(); // ids this instance is sending right now
     this.ready = state.blockConcurrencyWhile(async () => {
       this.rec = (await this.storage.get('rec')) || null;
       this.cs = (await this.storage.get('cs')) || emptyCs();
       this.tokens = (await this.storage.get('tokens')) || {};
       this.problems = (await this.storage.get('problems')) || [];
+      this.rl = (await this.storage.get('rl')) || {};
       for (const [k, v] of await this.storage.list({ prefix: 'act:' })) this.acts.set(k.slice(4), v);
       for (const [k, v] of await this.storage.list({ prefix: 'out:' })) this.outs.set(k.slice(4), v);
     });
@@ -488,10 +496,17 @@ export class ClientRoom {
     const { tokens, sched, held_approvals, ...rest } = input;
     const rec = stripTherapy(stripCards({ ...(old || {}), ...rest }));
     const forced = [];
+    const CONTENT = { posts: ['title', 'text', 'image_url', 'video_url'], replies: ['review', 'reply'], specials: ['title', 'what', 'text'], todo: ['text'], addons: ['title', 'text'], leads: ['name', 'phone', 'email'] };
     const lists = [['approvals.posts', 'posts'], ['approvals.replies', 'replies'], ['approvals.specials', 'specials'], ['todo', 'todo'], ['addons', 'addons'], ['leads', 'leads']];
     for (const [path, key] of lists) {
       const L = path.split('.').reduce((x, k) => x && x[k], rec);
-      for (const x of arr(L)) if (x && x.force === true) { forced.push(key + ':' + x.id); delete x.force; }
+      const oldL = old ? path.split('.').reduce((x, k) => x && x[k], stripTherapy(old)) : null;
+      for (const x of arr(L)) {
+        if (!x) continue;
+        if (x.force === true) { forced.push(key + ':' + x.id); delete x.force; continue; }
+        const was = findItem(oldL, x.id);
+        if (was && CONTENT[key].some((f) => (was[f] ?? '') !== (x[f] ?? ''))) return json({ ok: false, error: 'id reused for different content', list: key, id: String(x.id), hint: 'use a new id, or send "force": true on this item to replace it and reset what the client did' }, 409);
+      }
     }
     rec.sched = schedule(old, rec, now);
     rec.updated = new Date(now).toISOString();
@@ -517,9 +532,13 @@ export class ClientRoom {
     if (OWNER_ONLY.has(kind) && role !== 'owner') return json({ ok: false, error: 'owner only' }, 403);
     if (TRADE_ONLY.has(kind) && this.rec.kind === 'therapy') return json({ ok: false, error: 'not for this account' }, 403);
     const m = this.merged();
+    const now = Date.now(), at = new Date(now).toISOString();
+    const rlKey = String(b.token || role) + ':' + at.slice(0, 13);
+    if ((this.rl[rlKey] || 0) >= RATE_MAX) return json({ ok: false, error: 'too many', message: "You've sent a lot in the last hour. Please wait a little and try again, or email rickey@getbookedoutsolutions.com." }, 429);
     const v = validate(kind, b.data || {}, m);
     if (v.error) return json({ ok: false, error: v.error }, 400);
-    const now = Date.now(), at = new Date(now).toISOString();
+    this.rl = Object.fromEntries(Object.entries(this.rl).filter(([k]) => k.slice(-13) >= new Date(now - 7200000).toISOString().slice(0, 13)));
+    this.rl[rlKey] = (this.rl[rlKey] || 0) + 1;
     const aid = 'a' + now.toString(36).padStart(9, '0') + rand(4);
     const a = { id: aid, cid: this.rec.id, kind, data: v.data, at, due: now + SEND_AFTER, by: role, status: 'pending' };
     if (kind === 'rating' && v.data.stars && v.data.stars <= 3) a.flag = true;
@@ -529,12 +548,14 @@ export class ClientRoom {
     a.undo = this.apply(a, res, tokOps);
     this.cs.updated = at;
     this.acts.set(aid, a);
-    const writes = { cs: this.cs, tokens: this.tokens, ['act:' + aid]: a };
-    const arch = this.capLists();
-    Object.assign(writes, arch);
+    const writes = { cs: this.cs, tokens: this.tokens, rl: this.rl, ['act:' + aid]: a };
+    Object.assign(writes, this.capLists(), this.trimLog(now));
     if (kind === 'staff_link_add' && v.data.email) { const o = { id: 'o' + aid, kind: 'staff', aid, to: v.data.email, name: v.data.name, due: a.due, status: 'pending' }; this.outs.set(o.id, o); writes['out:' + o.id] = o; }
+    const dels = Object.keys(writes).filter((k) => k.startsWith('del:'));
+    for (const k of dels) delete writes[k];
+    for (const op of tokOps) await op(); // the office manager's link exists before the save is confirmed
     await this.storage.put(writes);
-    for (const op of tokOps) await op();
+    for (const k of dels) await this.storage.delete(k.slice(4));
     await this.arm();
     if (a.flag) res.flag = true;
     return json(res);
@@ -580,6 +601,17 @@ export class ClientRoom {
     }
     return undo;
   }
+  // The action log keeps one year; older finished actions move to one archive key per month.
+  trimLog(now) {
+    const cut = now - 365 * 864e5, w = {}, byMonth = {};
+    for (const [id, a] of this.acts) {
+      if (Date.parse(a.at) >= cut || ['pending', 'sending', 'failed'].includes(a.status)) continue;
+      (byMonth[a.at.slice(0, 7)] = byMonth[a.at.slice(0, 7)] || []).push(a);
+      this.acts.delete(id); w['del:act:' + id] = 1;
+    }
+    for (const [mo, list] of Object.entries(byMonth)) w[`arch:acts:${mo}:${now}`] = list.map(({ undo, ...x }) => x);
+    return w;
+  }
   capLists() {
     const w = {};
     for (const f of ['mail', 'priorities']) if (this.cs[f].length > KEEP) { w[`arch:${f}:${new Date(Date.now()).toISOString()}`] = this.cs[f].slice(KEEP); this.cs[f] = this.cs[f].slice(0, KEEP); }
@@ -615,19 +647,24 @@ export class ClientRoom {
   async process() {
     const now = Date.now(), live = isLive(this.env), probs0 = this.problems;
     const rec = this.merged();
+    const stale = (x) => x.status === 'sending' && !this.inflight.has(x.id) && now - (x.claimed_at || 0) > CLAIM_MS;
     for (const a of [...this.acts.values()].sort((x, y) => x.due - y.due)) {
+      if (stale(a)) { this.failed(a, 'stopped while sending (restart)', internalEmail(rec, a)); await this.storage.put('act:' + a.id, a); continue; }
       const ready = (a.status === 'pending' && a.due <= now) || (a.status === 'failed' && a.next_try <= now);
       if (!ready) continue;
       const m = internalEmail(rec, a);
       if (!live) { a.status = 'saved'; a.mail = { state: 'would_send', at: new Date(now).toISOString(), to: m.to, subject: m.subject }; await this.storage.put('act:' + a.id, a); continue; }
-      a.status = 'sending'; // the claim: Undo and a second sender both see this and stop
+      a.status = 'sending'; a.claimed_at = now; // the claim: Undo and a second sender both see this and stop
+      this.inflight.add(a.id);
       await this.storage.put('act:' + a.id, a);
       const r = await sendMail(this.env, m);
+      this.inflight.delete(a.id);
       if (r.ok) { a.status = 'saved'; a.mail = { state: 'sent', at: new Date(Date.now()).toISOString(), to: m.to, subject: m.subject, id: r.id || '' }; }
       else this.failed(a, r.error, m);
       await this.storage.put('act:' + a.id, a);
     }
     for (const o of [...this.outs.values()]) {
+      if (stale(o)) { this.failed(o, 'stopped while sending (restart)', { to: o.to || '', subject: o.kind }); await this.storage.put('out:' + o.id, o); continue; }
       const ready = (o.status === 'pending' && o.due <= now) || (o.status === 'failed' && o.next_try <= now);
       if (!ready) continue;
       const parent = o.aid ? this.acts.get(o.aid) : null;
@@ -635,9 +672,11 @@ export class ClientRoom {
       const m = o.kind === 'lost' ? lostEmail(rec, this.tokens.owner) : staffEmail(rec, o, this.tokens.staff);
       if (!m) { o.status = 'skipped'; await this.storage.put('out:' + o.id, o); continue; }
       if (!live || rec.test) { o.status = 'would_send'; o.subject = m.subject; await this.storage.put('out:' + o.id, o); continue; }
-      o.status = 'sending';
+      o.status = 'sending'; o.claimed_at = now;
+      this.inflight.add(o.id);
       await this.storage.put('out:' + o.id, o);
       const r = await sendMail(this.env, m);
+      this.inflight.delete(o.id);
       if (r.ok) o.status = 'sent'; else this.failed(o, r.error, m);
       await this.storage.put('out:' + o.id, o);
     }
@@ -656,8 +695,11 @@ export class ClientRoom {
   problem(text, id = '') { this.problems = [...this.problems.filter((p) => !id || p.id !== id), { id, at: new Date(Date.now()).toISOString(), text: String(text).slice(0, 300) }].slice(-100); }
   async arm() {
     let next = Infinity;
-    for (const a of this.acts.values()) { if (a.status === 'pending') next = Math.min(next, a.due); if (a.status === 'failed') next = Math.min(next, a.next_try); }
-    for (const o of this.outs.values()) { if (o.status === 'pending') next = Math.min(next, o.due); if (o.status === 'failed') next = Math.min(next, o.next_try); }
+    for (const x of [...this.acts.values(), ...this.outs.values()]) {
+      if (x.status === 'pending') next = Math.min(next, x.due);
+      if (x.status === 'failed') next = Math.min(next, x.next_try);
+      if (x.status === 'sending') next = Math.min(next, (x.claimed_at || 0) + CLAIM_MS + 1000);
+    }
     if (next === Infinity) return;
     const cur = await this.storage.getAlarm();
     if (cur == null || cur > next) await this.storage.setAlarm(next);
@@ -707,7 +749,7 @@ export class ClientRoom {
       if (a.undone) continue;
       if (['pending', 'failed', 'sending'].includes(a.status)) queue++;
       const row = { client: this.rec && this.rec.id, business_name: this.rec && this.rec.business_name, id: a.id, kind: a.kind, at: a.at, flag: !!a.flag, stars: a.data && a.data.stars, mail: a.mail ? a.mail.state : 'queued' };
-      if (!a.reply && businessDue(a.at) < now) waiting.push({ ...row, due: new Date(businessDue(a.at)).toISOString() });
+      if (NEEDS_REPLY.has(a.kind) && !a.reply && businessDue(a.at) < now) waiting.push({ ...row, due: new Date(businessDue(a.at)).toISOString() });
       if (a.flag) low.push({ ...row, replied: !!a.reply, flag: true });
     }
     return { ok: true, waiting, low_ratings: low, problems: this.problems, queue };

@@ -65,4 +65,10 @@ await test('_routes.json sends /app and /app/* (and /api/* already) to the front
   const R = JSON.parse(fs.readFileSync(new URL('../sites/getbookedoutsolutions.com/_routes.json', import.meta.url), 'utf8'));
   for (const p of ['/app', '/app/*', '/api/*']) assert.ok(R.include.includes(p), p);
 });
+await test('the visitor IP is forwarded as x-bo-client-ip and a faked copy is dropped', async () => {
+  await W.fetch(new Request(S + '/api/app/lost-link', { method: 'POST', body: '{}', headers: { 'cf-connecting-ip': '198.51.100.7', 'x-bo-client-ip': '1.2.3.4' } }), env);
+  assert.equal(calls.at(-1).init.headers.get('x-bo-client-ip'), '198.51.100.7');
+  await W.fetch(new Request(S + '/api/app/lost-link', { method: 'POST', body: '{}', headers: { 'x-bo-client-ip': '1.2.3.4' } }), env);
+  assert.equal(calls.at(-1).init.headers.get('x-bo-client-ip'), null);
+});
 console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

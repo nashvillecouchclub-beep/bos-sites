@@ -109,20 +109,26 @@ the per-client page, manifest, data, service worker and the API. NOT deployed ye
     between, so owner + office manager + desk taps at the same moment never undo each other. Undo marks "undone" before
     anything else; the send step claims "sending" before calling Gmail; so an undone action never sends and nothing sends twice.
 - KV binding: `KV` = a NEW namespace `bookedout-clientapp-kv`. Used only for link token -> client id (`tok:`), email -> client
-  id (`email:`), the client list (`clients`), rate-limit counters (`rl:`, `lostrate:`, `lostip:`) and client photos (`photo:`,
-  too big for Durable Object values; 180 days).
+  id (`email:`), the client list (`clients`), lost-link counters (`lostrate:`, `lostip:`, `lostpeer:`) and client photos
+  (`photo:`, too big for Durable Object values; 180 days). The 30-actions-an-hour counter lives in each client's room.
 - Sending: each action waits 10 s for Undo, then the client's Durable Object alarm (set for that due time) emails
   rickey@getbookedoutsolutions.com with subject `CLIENT - REPLY NOW: <business name> - <action>` (make a Gmail filter on that
   prefix -> label `CLIENT - REPLY NOW`). A failed send retries after 1, 2, 5, 10, 30, 60, 60... minutes and stops after 10
-  tries; each failing action has exactly one entry on the problems list (status endpoint).
+  tries; each failing action has exactly one entry on the problems list (status endpoint). A "sending" claim older than
+  2 minutes (the room restarted in the middle of a send) counts as a failed try and is retried the same way.
+- The action log keeps one year; older finished actions move to one archive key per month (`arch:acts:<YYYY-MM>:<time>`).
 - Cron trigger (backup only, the alarms do the work): `*/5 * * * *`. It asks each client's room to send anything overdue.
 - Desk content and client state are kept apart: a desk save (`desk/record`) never resets what the client already did (approved,
   asked for a change, to-do done, add-on interest, lead won/lost, their messages and priorities, vacation). To reset one item on
-  purpose, send that item with `"force": true`.
+  purpose, send that item with `"force": true`. Reusing an item id for different content (a post's text or title, a reply,
+  a to-do's text, a lead's name or phone...) is refused with 409 and the id, unless that item has `"force": true`.
 - Weekly approval cap: at most 5 new posts + specials shown per Mon-Sun week (Central); the rest are scheduled for following
   weeks and appear on their own (no write needed). Google review replies are never held (CLIENT WORK RULES 4b).
 - Limits: 30 app actions per link per hour; action body 6 MB max (checked from content-length); lost-link 3 per email per day
-  and 10 per IP per hour.
+  and 10 per visitor IP per hour. The visitor IP: the Pages front door (`_worker.js`) copies the visitor's CF-Connecting-IP
+  into `x-bo-client-ip` (and drops any copy the visitor sent), because Cloudflare sets its own CF-Connecting-IP on the
+  front door's call. Someone calling the workers.dev address directly could fake `x-bo-client-ip`, so the direct caller's
+  own CF-Connecting-IP is also capped (300 an hour; every front-door request shares that address, hence the higher cap).
 - App pages send a strict Content-Security-Policy (no inline script or style; only our own files; post pictures may be https).
 - Client-facing emails (branded: navy header with the logo, gold accent, one button to the exact screen, plain-text part):
   - lost-link email: sent right away when the client asks for it. This is a client-requested exception to the 8 am - 6 pm
@@ -149,7 +155,9 @@ Desk endpoints (header `x-desk-key: <STATUS_KEY>` on every call):
 - `POST /api/app/desk/reset {id}` new private link and a new office manager link (if one is on); the old ones stop at once.
 - `GET /api/app/desk/actions?id=` activity log; `GET /api/app/desk/photo?a=<action id>&n=0..4` one photo;
   `GET /api/app/desk/recap?id=&month=YYYY-MM` recap (text + branded HTML + Results link); `GET /api/app/desk/clients`.
-- `GET /api/app/status` daily backup check for Rickey's app: `waiting` (no reply after 1 business day, Mon to Fri Central),
+- `GET /api/app/status` daily backup check for Rickey's app: `waiting` (no reply after 1 business day, Mon to Fri Central;
+  only kinds that need an answer: message, priority, rating, business_update, photos, special, referral, pause_request,
+  cancel_request, change_post, change_reply, addon_interest, staff_link_add),
   `low_ratings` (3 stars or less, `flag:true`), `problems`, `queue`.
 
 Phone notifications (web push) are a TODO stub in the service worker; email is the alert for now.

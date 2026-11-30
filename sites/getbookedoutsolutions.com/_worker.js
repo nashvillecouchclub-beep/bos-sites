@@ -38,6 +38,10 @@ async function proxy(req, origin, url) {
   const init = { method: req.method, headers: new Headers(req.headers), redirect: 'manual' };
   init.headers.delete('host');
   init.headers.set('x-forwarded-host', url.host);
+  // The visitor's own IP for per-IP limits (the client app's lost-link page). Any copy the visitor sent is dropped first.
+  init.headers.delete('x-bo-client-ip');
+  const ip = req.headers.get('cf-connecting-ip');
+  if (ip) init.headers.set('x-bo-client-ip', ip);
   if (req.method !== 'GET' && req.method !== 'HEAD') init.body = await req.arrayBuffer();
   const res = await fetch(target, init);
   // keep any redirect the worker gives on our own domain

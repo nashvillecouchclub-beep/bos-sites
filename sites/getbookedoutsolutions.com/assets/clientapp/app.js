@@ -68,7 +68,7 @@
       D = d; fetchedAt = Date.now(); offline = false; save();
     }).catch(function () { offline = true; }).then(function () {
       if (!D) return noData();
-      if (!started) start(); else if (!pending && !hold) render();
+      if (!started) start(); else if (!pending && !hold) render(); else if (hold) refreshNav();
     });
   }
   function noData() {
@@ -174,6 +174,14 @@
     return navItems().map(function (i) {
       return '<a class="tab" href="#' + i[0] + '"' + (tab === i[0] ? ' aria-current="page"' : '') + '>' + ic(i[2]) + '<span class="tl">' + i[1] + '</span>' + badge(i[3]) + '</a>';
     }).join('');
+  }
+  // New counts on the bottom bar / menu without touching the screen the client is reading.
+  function refreshNav() {
+    var tab = (lastRoute || 'home').split('/')[0];
+    var t = $('.tabs'), sd = $('.side');
+    if (t) t.innerHTML = navHtml(tab);
+    if (sd) { var w = $('.side .who'), f = $('.side .foot'); sd.innerHTML = navHtml(tab); if (w) sd.insertBefore(w, sd.firstChild); if (f) sd.appendChild(f); }
+    tightTabs();
   }
   function tabs(tab) { return '<nav class="tabs" aria-label="Main">' + navHtml(tab) + '</nav>'; }
   // At very big text, labels that would touch get the narrow style (still 16px or more).
@@ -338,17 +346,17 @@
   // RESULTS (B17 to B23)
   R.results = function () {
     var c = counts(), leads = arr(D.leads), reps = arr(D.reports).filter(function (x) { return safeUrl(x.url); }).sort(function (a, b) { return String(b.date).localeCompare(String(a.date)); }), nr = reps.length;
-    var latest = nr ? '<a class="row latest" href="' + e(reps[0].url) + '" target="_blank" rel="noopener">' + ic('doc') + '<span class="t">Latest report: ' + e(reps[0].title) + '<small>' + e(day(reps[0].date)) + ' · tap to open</small></span>' + ic('chev', 'chev') + '</a>' : '';
-    return { title: 'Results', body: hub([latest,
+    // every report, newest first, opens in one tap from here
+    var reports = reps.map(function (x, i) { return '<a class="row' + (i === 0 ? ' latest' : '') + '" href="' + e(x.url) + '" target="_blank" rel="noopener">' + ic('doc') + '<span class="t">' + (i === 0 ? 'Latest report: ' : 'Report: ') + e(x.title) + '<small>' + e(day(x.date)) + ' · tap to open</small></span>' + ic('chev', 'chev') + '</a>'; });
+    return { title: 'Results', body: hub(reports.concat([
       D.wins ? row('#results/wins', 'This Month\'s Wins', 'Reviews, leads and bookings', 0, 'star') : '',
       D.since ? row('#results/since', 'Since You Joined', 'Where you started and where you are', 0, 'up') : '',
       D.visits ? row('#results/visits', 'Visits and views', 'Website, Google and directories', 0, 'chart') : '',
       arr(D.feed).length ? row('#results/week', 'What we did this week', '', 0, 'list') : '',
       isTrade() && leads.length ? row('#results/leads', 'Leads', c.leads ? c.leads + ' new' : 'Calls, texts and money made', c.leads, 'phone') : '',
       isTherapy() && D.inquiries ? row('#results/leads', 'Inquiries', 'Counts only, never names', 0, 'phone') : '',
-      nr > 1 ? row('#results/reports', 'All reports', nr + ' reports', 0, 'doc') : '',
       arr(D.coming).length ? row('#results/coming', 'Coming up', 'Posts and emails going out', 0, 'cal') : ''
-    ]) };
+    ])) };
   };
   function statCard(label, now, prev, mean) {
     return '<div class="card stat h"><span class="big">' + e(num(now)) + '</span><span class="st"><span class="lbl">' + e(label) + '</span>' + chg(now, prev) + (mean ? '<span class="muted">' + e(mean) + '</span>' : '') + '</span></div>';
@@ -460,10 +468,9 @@
       arr(D.paperwork).length ? row('#more/paperwork', 'Paperwork and deadlines', '', c.paper, 'cal') : '',
       own && D.billing ? row('#more/billing', 'Billing', '', 0, 'card') : '',
       arr(D.addons).length ? row('#more/addons', 'Add-ons', '', 0, 'plus') : '',
-      row('#more/help', 'How-to help', '', 0, 'help'),
       row('#more/refer', 'Know a Business Owner?', '', 0, 'gift'),
       own ? row('#more/staff', 'Add my office manager', '', 0, 'user') : ''
-    ]) };
+    ].concat(helpRows())) };
   };
   // My Business: every field editable right here (one field per page when they don't all fit). Sends only what changed.
   var BF = [['hours', 'Hours'], ['services', 'Services'], ['holidays', 'Holiday closures'], ['area', 'Service area']];
@@ -481,6 +488,7 @@
   R['more/photos'] = function () {
     var th = isTherapy();
     var b = th ? '<div class="banner">Office and practice photos only, never anything about your own clients.</div>' : '<p>Snap your work, your team or your van. We use them in your posts.</p>';
+    b += '<p class="note">Up to 5 photos at a time.</p>';
     b += '<input type="file" id="cam" accept="image/*" capture="environment" hidden><input type="file" id="pick" accept="image/*" multiple hidden>';
     b += '<div class="thumbs" id="thumbs"></div><p class="err" id="perr" hidden></p>';
     b += '<form class="sect" data-kind="photos" id="pform"><div class="btns" id="pbtns"></div><label for="pn">Anything we should know? (optional)</label><input type="text" id="pn" name="text"></form>';
@@ -541,7 +549,7 @@
   // Billing: view only. Past charges and receipts right on this screen.
   R['more/billing'] = function (sub) {
     var b = D.billing; if (!b || D.role !== 'owner') return null;
-    if (sub === 'change') return { title: 'Pause or cancel', back: '#more/billing', body: '<p>Tell us what you\'d like. Rickey will reach out within 1 business day. Nothing changes until you hear from us.</p><form class="sect" data-kind="pause_request" id="pc"><label for="pcn">Anything we should know? (optional)</label><textarea id="pcn" name="text"></textarea><button class="btn" type="submit">Ask to pause</button><button class="btn ghost" type="button" data-cancel>Ask to cancel</button></form>' };
+    if (sub === 'change') return { title: 'Pause or cancel', back: '#more/billing', body: pauseForm() };
     var body = '<div class="card sect"><p class="meta">Your package</p><h2>' + e(b.package || 'Booked Out') + '</h2>';
     if (b.free) body += '<p><b>No charge</b>' + (b.free_until ? ' until ' + e(day(b.free_until)) : '') + '</p>';
     else {
@@ -558,23 +566,28 @@
       var t = (isNum(p.amount) ? money(p.amount) + ' · ' : '') + day(p.date);
       return safeUrl(p.receipt_url) ? '<a class="row" href="' + e(p.receipt_url) + '" target="_blank" rel="noopener">' + ic('doc') + '<span class="t">' + e(t) + '<small>See receipt</small></span>' + ic('chev', 'chev') + '</a>' : '<div class="card"><p>' + e(t) + '</p></div>';
     }));
-    body += '<div class="list grid2">' + (safeUrl(b.square_link) ? '<a class="row" href="' + e(b.square_link) + '" target="_blank" rel="noopener">' + ic('card') + '<span class="t">Change my card</span>' + ic('chev', 'chev') + '</a>' : '') +
-      row('#more/billing/change', 'Pause or cancel', '', 0, 'help') + '</div>';
+    if (safeUrl(b.square_link)) body += '<div class="list"><a class="row" href="' + e(b.square_link) + '" target="_blank" rel="noopener">' + ic('card') + '<span class="t">Change my card<small>Opens our secure Square page</small></span>' + ic('chev', 'chev') + '</a></div>';
+    body += pauseForm();
     return { title: 'Billing', back: '#more', body: body };
   };
+  function pauseForm() {
+    return '<section class="sect"><h2 class="h-sm">Pause or cancel</h2><p>Tell us what you\'d like. Rickey will reach out within 1 business day. Nothing changes until you hear from us.</p><form class="sect" data-kind="pause_request" id="pc"><label for="pcn">Anything we should know? (optional)</label><textarea class="short" id="pcn" name="text"></textarea><div class="btns two"><button class="btn ghost" type="submit">Ask to pause</button><button class="btn ghost" type="button" data-cancel>Ask to cancel</button></div></form></section>';
+  }
   R['more/addons'] = function () {
     return { title: 'Add-ons', back: '#more', body: paged(arr(D.addons).map(function (a) {
       return '<div class="card sect"><h2>' + e(a.title) + '</h2>' + (a.text ? '<p>' + e(a.text) + '</p>' : '') + (a.interested ? '<p class="chip done">We\'ll be in touch</p>' : '<button class="btn ghost" type="button" data-act="addon_interest" data-item="' + e(a.id) + '">I\'m interested</button>') + '</div>';
     })) };
   };
-  R['more/help'] = function () {
+  // How-to guides and "Put the app on your phone": rows on the More screen itself (each opens in one tap).
+  function helpRows() {
     var standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
     var items = arr(D.help).filter(function (h) { return safeUrl(h.url); }).map(function (h) {
-      return '<a class="row" href="' + e(h.url) + '" target="_blank" rel="noopener">' + ic(h.kind === 'video' ? 'cam' : 'doc') + '<span class="t">' + e(h.title) + '<small>' + (h.kind === 'video' ? 'Video' : 'Guide') + '</small></span>' + ic('chev', 'chev') + '</a>';
+      return '<a class="row" href="' + e(h.url) + '" target="_blank" rel="noopener">' + ic(h.kind === 'video' ? 'cam' : 'help') + '<span class="t">' + e(h.title) + '<small>' + (h.kind === 'video' ? 'How-to video' : 'How-to guide') + '</small></span>' + ic('chev', 'chev') + '</a>';
     });
     if (!standalone) items.unshift('<a class="row" href="' + BASE + 'install">' + ic('dl') + '<span class="t">Put the app on your phone<small>No app store download needed</small></span>' + ic('chev', 'chev') + '</a>');
-    return { title: 'How-to help', back: '#more', body: items.length ? paged(items) : '<p>Guides are on the way.</p>' };
-  };
+    return items;
+  }
+  R['more/help'] = function () { var items = helpRows(); return { title: 'How-to help', back: '#more', body: items.length ? paged(items) : '<p>Guides are on the way.</p>' }; };
   R['more/refer'] = function () {
     return { title: 'Know a Business Owner?', back: '#more', body: '<p>Know someone who could use more jobs? Send us their name. We\'ll reach out kindly.</p><form class="sect" data-kind="referral"><label for="rn">Owner\'s name</label><input id="rn" name="name" type="text" required autocomplete="off"><label for="re">Their email or phone</label><input id="re" name="contact" type="text" required autocomplete="off"><button class="btn" type="submit">Send</button></form>' };
   };
@@ -711,7 +724,11 @@
         b.innerHTML = '<div class="card done-box" role="status">' + (j.ok ? '<p class="big">Undone</p><p>Nothing was sent.</p>' : '<p class="big">Too late to undo</p><p>No problem. Send us a message and we\'ll fix it.</p>') + '<button class="btn" type="button" data-go="#home">Back to Home</button></div>';
         load();
       })
-      .catch(function () { var cd = $('#cd'); if (cd) cd.textContent = 'No signal. Undo didn\'t go through. Please try again.'; });
+      .catch(function () {
+        pending = null; hold = true;
+        var b = $('#screen .body');
+        if (b) b.innerHTML = '<div class="card done-box" role="status">' + ic('check') + '<p class="big">No signal</p><p>Your undo didn\'t go through. ' + (/^approve|special/.test(p.kind) ? 'We\'ll still get your approval.' : 'We\'ll still get it.') + ' Send us a message if you want it changed.</p><button class="btn" type="button" data-go="#home">Back to Home</button></div>';
+      });
   }
 
   // ---------- go: show the saved copy at once (weak signal), then fetch the newest

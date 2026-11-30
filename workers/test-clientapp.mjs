@@ -265,7 +265,7 @@ await test('weekly cap: posts + specials max 5 a week, review replies never held
   clock = Date.parse('2026-12-08T16:00:00Z'); // Tue Dec 8
   const fx = structuredClone(rec(env));
   fx.approvals = { posts: Array.from({ length: 6 }, (_, i) => ({ id: 'W' + i, title: 'Post ' + i, text: 't', status: 'new' })),
-    replies: Array.from({ length: 4 }, (_, i) => ({ id: 'R' + i, review: 'r', reply: 'y', status: 'new' })),
+    replies: Array.from({ length: 4 }, (_, i) => ({ id: 'RW' + i, review: 'r', reply: 'y', status: 'new' })),
     specials: [{ id: 'S1', title: 'Sp', status: 'ready' }] };
   const pr = await (await deskPost(env, '/api/app/desk/record', { record: fx })).json();
   assert.equal(pr.held, 2);
@@ -517,7 +517,7 @@ await test('body size checked from content-length before reading (6 MB)', async 
 await test('client Emails and Priorities keep the newest 200; older go to archive keys', async () => {
   const env = mk();
   const stub = env.CLIENT_DO.get(env.CLIENT_DO.idFromName('test-plumbing'));
-  for (let i = 0; i < 205; i++) await stub.fetch('https://room/action', { method: 'POST', body: JSON.stringify({ role: 'owner', kind: 'message', data: { text: 'm' + i } }) });
+  for (let i = 0; i < 205; i++) await stub.fetch('https://room/action', { method: 'POST', body: JSON.stringify({ role: 'owner', token: 'room-test-' + (i % 10), kind: 'message', data: { text: 'm' + i } }) });
   assert.equal(st(env).m.get('cs').mail.length, 200);
   assert.ok([...st(env).m.keys()].some((k) => k.startsWith('arch:mail:')));
   assert.equal((await view(env)).correspondence[0].text, 'm204');
@@ -526,6 +526,93 @@ await test('client Emails and Priorities keep the newest 200; older go to archiv
 await test('data.json gives the record\'s own updated time', async () => {
   const env = mk();
   assert.equal((await view(env)).updated, '2026-11-30T14:05:00Z');
+});
+
+// ---------- checker round 3
+await test('restart mid-send: a sending claim older than 2 minutes is retried with backoff, one problem entry, sent exactly once', async () => {
+  const env = mk({ LIVE: 'on' });
+  calls.length = 0;
+  let completed = 0, first = true;
+  sendDelay = () => { if (first) { first = false; return new Promise(() => {}); } completed++; return null; }; // the first send never returns (the room was evicted)
+  await act(env, TRADE, 'message', { text: 'evicted mid-send' });
+  clock += 13000;
+  env.CLIENT_DO.runAlarms(Date.now()); // hangs inside the send
+  await new Promise((r) => setTimeout(r, 5));
+  assert.equal(acts(env)[0].status, 'sending');
+  env.CLIENT_DO.restart('test-plumbing'); // a new instance, rebuilt from storage
+  clock += 60000;
+  await env.CLIENT_DO.get(env.CLIENT_DO.idFromName('test-plumbing')).fetch('https://room/tick', { method: 'POST', body: '{}' });
+  assert.equal(acts(env)[0].status, 'sending', 'not stale yet at 1 minute');
+  clock += 70000; // claim is now older than 2 minutes
+  await env.CLIENT_DO.get(env.CLIENT_DO.idFromName('test-plumbing')).fetch('https://room/tick', { method: 'POST', body: '{}' });
+  let a = acts(env)[0];
+  assert.equal(a.status, 'failed'); assert.equal(a.tries, 1); assert.equal(Math.round((a.next_try - Date.now()) / 60000), 1);
+  let s = await (await get(env, '/api/app/status', DK)).json();
+  assert.equal(s.problems.length, 1); assert.match(s.problems[0].text, /stopped while sending/);
+  clock = a.next_try; await alarms(env);
+  a = acts(env)[0];
+  assert.equal(a.status, 'saved'); assert.equal(a.mail.state, 'sent'); assert.equal(completed, 1, 'one completed send');
+  clock += 3600000; await alarms(env);
+  await env.CLIENT_DO.get(env.CLIENT_DO.idFromName('test-plumbing')).fetch('https://room/tick', { method: 'POST', body: '{}' });
+  assert.equal(completed, 1, 'never again');
+  sendDelay = null;
+});
+
+await test('desk save refuses an item id reused for different content (409 with the id) unless force:true', async () => {
+  const env = mk();
+  const fx = structuredClone(rec(env));
+  fx.approvals.posts[0].text = 'A completely different post';
+  const r = await deskPost(env, '/api/app/desk/record', { record: fx });
+  assert.equal(r.status, 409);
+  const j = await r.json(); assert.equal(j.id, 'P1'); assert.equal(j.list, 'posts');
+  assert.equal(rec(env).approvals.posts[0].text.startsWith('Cold snap'), true, 'nothing saved');
+  fx.approvals.posts[0].force = true;
+  assert.equal((await deskPost(env, '/api/app/desk/record', { record: fx })).status, 200);
+  const same = structuredClone(rec(env)); same.approvals.posts[0].status = 'new';
+  assert.equal((await deskPost(env, '/api/app/desk/record', { record: same })).status, 200, 'same content, status change is fine');
+});
+
+await test('status waiting list only has kinds that need a reply from us', async () => {
+  const env = mk();
+  clock = Date.parse('2026-12-04T21:00:00Z');
+  await act(env, TRADE, 'approve_post', { item: 'P1' }); await act(env, TRADE, 'todo_done', { item: 'T2' });
+  await act(env, TRADE, 'vacation', { on: true }); await act(env, TRADE, 'lead_lost', { item: 'L3' });
+  await act(env, TRADE, 'message', { text: 'q' }); await act(env, TRADE, 'change_post', { item: 'P2', text: 'fix' });
+  clock = Date.parse('2026-12-08T22:00:00Z');
+  const s = await (await get(env, '/api/app/status', DK)).json();
+  assert.deepEqual(s.waiting.map((w) => w.kind).sort(), ['change_post', 'message']);
+  for (const k of ['message', 'priority', 'rating', 'business_update', 'photos', 'special', 'referral', 'pause_request', 'cancel_request', 'change_post', 'change_reply', 'addon_interest', 'staff_link_add']) assert.ok(A.NEEDS_REPLY.has(k), k);
+  for (const k of ['approve_post', 'approve_reply', 'todo_done', 'vacation', 'lead_won', 'lead_lost', 'staff_link_off']) assert.ok(!A.NEEDS_REPLY.has(k), k);
+});
+
+await test('the action log keeps one year; older finished actions move to archive keys', async () => {
+  const env = mk();
+  const storage = st(env);
+  storage.m.set('act:aold0000001', { id: 'aold0000001', kind: 'message', at: '2025-10-01T12:00:00Z', status: 'saved', data: {} });
+  storage.m.set('act:aold0000002', { id: 'aold0000002', kind: 'message', at: '2026-01-15T12:00:00Z', status: 'saved', data: {} });
+  env.CLIENT_DO.restart('test-plumbing');
+  await act(env, TRADE, 'message', { text: 'new' });
+  assert.ok(!storage.m.has('act:aold0000001'), 'older than a year: moved');
+  assert.ok(storage.m.has('act:aold0000002'), 'within a year: kept');
+  const arch = [...storage.m.keys()].filter((k) => k.startsWith('arch:acts:2025-10:'));
+  assert.equal(arch.length, 1); assert.equal(storage.m.get(arch[0])[0].id, 'aold0000001');
+});
+
+await test('rate limit counter lives in the client room (no KV counter keys)', async () => {
+  const env = mk();
+  await act(env, TRADE, 'message', { text: 'x' });
+  assert.ok(![...env.KV.m.keys()].some((k) => k.startsWith('rl:')));
+  assert.ok(Object.keys(st(env).m.get('rl')).length === 1);
+});
+
+await test('lost link per visitor IP: uses x-bo-client-ip from the front door, and caps the direct caller too', async () => {
+  const env = mk();
+  for (let i = 0; i < 12; i++) await post(env, '/api/app/lost-link', { email: 'owner@example.com' }, { 'x-bo-client-ip': '198.51.100.7', 'cf-connecting-ip': '203.0.113.1' });
+  const hr = new Date(Date.now()).toISOString().slice(0, 13);
+  assert.equal(await env.KV.get(`lostip:198.51.100.7:${hr}`), '10');
+  assert.equal(await env.KV.get(`lostpeer:203.0.113.1:${hr}`), '10');
+  for (let i = 0; i < 3; i++) await post(env, '/api/app/lost-link', { email: 'owner@example.com' }, { 'x-bo-client-ip': '198.51.100.' + (20 + i), 'cf-connecting-ip': '203.0.113.1' });
+  assert.equal(await env.KV.get(`lostpeer:203.0.113.1:${hr}`), '13', 'faking the header does not escape the caller cap');
 });
 
 Date.now = realNow;
