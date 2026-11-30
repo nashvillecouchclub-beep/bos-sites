@@ -166,6 +166,16 @@ Desk endpoints (header `x-desk-key: <STATUS_KEY>` on every call):
   cancel_request, change_post, change_reply, addon_interest, staff_link_add),
   `low_ratings` (3 stars or less, `flag:true`), `problems`, `queue`.
 
+Install guide (D4): `https://getbookedoutsolutions.com/help/app_install/` ("Put the Booked Out app on your phone": iPhone Safari,
+Android Chrome, and opened-inside-an-email-app steps, with screenshots). The app's More > How-to help list comes from each
+client's record, so the desk adds this to every client's `help` list:
+`{ "title": "Put the Booked Out app on your phone", "url": "https://getbookedoutsolutions.com/help/app_install/", "kind": "guide" }`.
+Screenshots are made from the local preview with the FAKE test client only: `node tools/make_app_install_shots.mjs`, then
+`python3 tools/make_guides.py` and `python3 tools/make_manifest.py` (guide text lives in `clients/guides.json`).
+Package pages (price-*, first-shop-*, *-what-you-get), welcome.html and start pages (clients with `"app": true` in
+`clients/start.json`) list the app as an included extra with this exact line: "Your Booked Out app for your phone and
+computer: see everything we're doing for your business in one tap. No app store download needed."
+
 Phone notifications (web push) are a TODO stub in the service worker; email is the alert for now.
 
 Tests (no network; KV and Durable Objects are emulated in memory by `workers/clientapp-devserver.mjs`):

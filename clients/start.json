@@ -1,5 +1,5 @@
 {
- "_about": "Public-safe client start pages. One entry per client: business name and the taps left, nothing private (no emails, phones, client data). Built by tools/make_start_pages.py into sites/getbookedoutsolutions.com/start/<code>/. Master client list with private details is the Google Sheet 'BOOKED OUT - client roster (master)'.",
+ "_about": "Public-safe client start pages. One entry per client: business name and the taps left, nothing private (no emails, phones, client data). Built by tools/make_start_pages.py into sites/getbookedoutsolutions.com/start/<code>/. Master client list with private details is the Google Sheet 'BOOKED OUT - client roster (master)'. Set \"app\": true for every Booked Out package client to show the included Booked Out app line.",
  "step_library": {
   "connect": {
    "title": "Connect your Google account",
@@ -120,7 +120,7 @@
     {
      "id": "card",
      "status": "todo",
-     "card_link": "https://square.link/u/9KYLC9nM"
+     "card_link": "https://square.link/u/xUQ7bb3d"
     },
     {
      "id": "approve_posts",
@@ -141,7 +141,8 @@
     "Website built",
     "Google Search Console set up",
     "Weekly website check running"
-   ]
+   ],
+   "app": true
   }
  ]
 }

@@ -2,7 +2,8 @@
 
 One page per client at getbookedoutsolutions.com/start/<code>/ : only the taps
 that client still has left (each with one button), anything we're waiting on,
-and what's already done for them. Public-safe: no emails, phones or client data.
+what's already done for them, and (when the client has "app": true, every Booked Out package)
+the included Booked Out app with a link to its install guide. Public-safe: no emails, phones or client data.
 Run before make_manifest.py, then add a deploy job for getbookedoutsolutions.com.
 """
 import html, json, os
@@ -46,6 +47,10 @@ h1{font:800 34px/1.15 "Bricolage Grotesque",sans-serif;margin:34px 0 10px}
 """
 
 
+# Exact wording (spec B3). Never mention app stores by name.
+APP_LINE = "Your Booked Out app for your phone and computer: see everything we're doing for your business in one tap. No app store download needed."
+
+
 def fill(text, step, client):
     out = text or ''
     for k, v in {**{'code': client['code']}, **step}.items():
@@ -83,6 +88,10 @@ def page(c):
     lead = (f"Here's everything left on your side. About {mins} minutes in total. We do the rest."
             if todo else "We'll update this page if anything ever needs you.")
     done = ''.join(f'<li>{html.escape(d)}</li>' for d in c.get('done', []))
+    app = ''
+    if c.get('app'):
+        app = ('<div class="donebox"><h2>Included: your Booked Out app</h2><p>' + html.escape(APP_LINE) + '</p>'
+               '<p class="guide" style="text-align:left"><a href="/help/app_install/">How to put it on your phone</a></p></div>')
     first = html.escape(c.get('first_name') or 'there')
     return f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">
@@ -90,7 +99,7 @@ def page(c):
 <body><div class="wrap"><div class="brand">{LOGO}Booked Out Solutions</div>
 <h1>Hi {first}, here's your setup</h1><p class="lead">{html.escape(c['business'])}. {lead}</p>
 {''.join(parts)}
-<div class="donebox"><h2>Already done for you</h2><ul>{done}</ul></div>
+<div class="donebox"><h2>Already done for you</h2><ul>{done}</ul></div>{app}
 <p class="foot">Stuck on anything? Email <a href="mailto:hello@getbookedoutsolutions.com">hello@getbookedoutsolutions.com</a> and we'll handle it.</p>
 </div>
 <script>

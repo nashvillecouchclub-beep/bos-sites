@@ -60,7 +60,7 @@
         "card_last4": "4242", "note": "test card 4111 1111 1111 1111 should never show", "square_link": "https://square.link/u/SAMPLE",
         "past": [ { "date": "2026-11-05", "amount": 297, "receipt_url": "https://squareup.com/receipt/preview/SAMPLE" } ] },
       "addons": [ { "id": "A1", "title": "Short videos of your jobs", "text": "We turn your phone clips into short videos for Google and Facebook." } ],
-      "help": [ { "title": "How to approve a post", "url": "https://getbookedoutsolutions.com/help/", "kind": "guide" }, { "title": "Sending us good job photos", "url": "https://getbookedoutsolutions.com/help/#photos", "kind": "video" } ]
+      "help": [ { "title": "How to approve a post", "url": "https://getbookedoutsolutions.com/help/", "kind": "guide" }, { "title": "Put the Booked Out app on your phone", "url": "https://getbookedoutsolutions.com/help/app_install/", "kind": "guide" }, { "title": "Sending us good job photos", "url": "https://getbookedoutsolutions.com/help/#photos", "kind": "video" } ]
     },
     {
       "id": "test-therapy",
