@@ -9,8 +9,7 @@
       "email": "owner@example.com",
       "tokens": { "owner": "7e57000000000000000000000000000000000001" },
       "updated": "2026-11-30T14:05:00Z",
-      "wins": { "month": "2026-11", "reviews": 6, "leads": 14, "bookings": 9, "prev": { "reviews": 2, "leads": 11, "bookings": 9 },
-        "meaning": { "reviews": "More new reviews help you show up higher on Google.", "leads": "More people asked you for a job this month.", "bookings": "Same number of booked jobs as last month." } },
+      "wins": { "month": "2026-11", "reviews": 6, "leads": 14, "bookings": 9, "prev": { "reviews": 2, "leads": 11, "bookings": 9 } },
       "since": { "start_date": "2026-10-06", "start": { "reviews": 18, "rank": 11 }, "now": { "reviews": 31, "rank": 4 }, "rank_term": "plumber near me" },
       "visits": { "website": { "now": 412, "prev": 350 }, "google_views": { "now": 1890, "prev": 1702 }, "directory_views": { "now": 96, "prev": 104 }, "inquiries": { "now": 14, "prev": 11 } },
       "feed": [

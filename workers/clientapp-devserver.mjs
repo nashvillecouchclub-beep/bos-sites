@@ -1,11 +1,12 @@
 // Local preview of the Booked Out client app with FAKE fixture data (no network, nothing sent).
 // Run: node workers/clientapp-devserver.mjs [port]  then open http://localhost:8788/app/7e57000000000000000000000000000000000001/
-// Wraps workers/bookedout-clientapp.js with an in-memory KV and serves the Pages static folder for everything else.
+// Wraps workers/bookedout-clientapp.js with an in-memory KV and an in-memory Durable Object namespace (one object per
+// client, single-threaded JS, storage + alarms), and serves the Pages static folder for everything else.
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import W, { tick } from './bookedout-clientapp.js';
+import W, { ClientRoom } from './bookedout-clientapp.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const STATIC = path.join(here, '..', 'sites', 'getbookedoutsolutions.com');
@@ -19,24 +20,64 @@ export class MemKV {
   async list({ prefix = '' } = {}) { return { keys: [...this.m.keys()].filter((k) => k.startsWith(prefix)).sort().map((name) => ({ name })), list_complete: true }; }
 }
 
-// Loads the fixture records straight into KV with their fixed test tokens (only for tests and this preview).
-export function seed(kv) {
+// Durable Object storage like Cloudflare's: values are copied (structured clone), put/get take one key or many.
+class MemStorage {
+  constructor() { this.m = new Map(); this.alarm = null; this.puts = 0; }
+  async get(k) { if (Array.isArray(k)) return new Map(k.filter((x) => this.m.has(x)).map((x) => [x, structuredClone(this.m.get(x))])); return this.m.has(k) ? structuredClone(this.m.get(k)) : undefined; }
+  async put(k, v) { this.puts++; if (typeof k === 'object') { for (const [a, b] of Object.entries(k)) this.m.set(a, structuredClone(b)); } else this.m.set(k, structuredClone(v)); }
+  async delete(k) { return this.m.delete(k); }
+  async list({ prefix = '' } = {}) { return new Map([...this.m.keys()].filter((k) => k.startsWith(prefix)).sort().map((k) => [k, structuredClone(this.m.get(k))])); }
+  async getAlarm() { return this.alarm; }
+  async setAlarm(t) { this.alarm = Number(t); }
+  async deleteAlarm() { this.alarm = null; }
+}
+export class FakeDONamespace {
+  constructor(Cls) { this.Cls = Cls; this.objs = new Map(); this.env = null; }
+  idFromName(name) { return { name, toString() { return name; } }; }
+  obj(name) {
+    let o = this.objs.get(name);
+    if (!o) {
+      const storage = new MemStorage();
+      const state = { storage, blockConcurrencyWhile: (fn) => fn() };
+      o = { storage, state, inst: null };
+      this.objs.set(name, o);
+    }
+    if (!o.inst) o.inst = new this.Cls(o.state, this.env);
+    return o;
+  }
+  get(id) { const o = this.obj(id.name); return { fetch: (req, init) => o.inst.fetch(req instanceof Request ? req : new Request(req, init)) }; }
+  // Write straight to an object's storage before it starts (fixtures only).
+  seed(name, entries) { const o = this.objs.get(name) || { storage: new MemStorage(), inst: null }; o.state = o.state || { storage: o.storage, blockConcurrencyWhile: (fn) => fn() }; for (const [k, v] of Object.entries(entries)) o.storage.m.set(k, structuredClone(v)); this.objs.set(name, o); }
+  // Fire every alarm that is due (the runtime clears an alarm just before it runs).
+  async runAlarms(now = Date.now()) { for (const [, o] of this.objs) if (o.inst && o.storage.alarm != null && o.storage.alarm <= now) { o.storage.alarm = null; await o.inst.alarm(); } }
+  restart(name) { const o = this.objs.get(name); if (o) o.inst = null; } // like an eviction: memory is rebuilt from storage
+}
+
+// A full test env: KV + Durable Objects + the fixtures (fixed test tokens, written straight to storage).
+export function makeEnv(extra = {}) {
+  const KV = new MemKV();
+  const CLIENT_DO = new FakeDONamespace(ClientRoom);
+  const env = { KV, CLIENT_DO, LIVE: 'off', STATUS_KEY: 'local-desk-key', ...extra };
+  CLIENT_DO.env = env;
+  seed(env);
+  return env;
+}
+export function seed(env) {
   const fx = JSON.parse(fs.readFileSync(path.join(here, 'clientapp-fixtures.json'), 'utf8'));
   const ids = [];
   for (const r of fx.records) {
-    kv.m.set('client:' + r.id, JSON.stringify(r));
-    kv.m.set('tok:' + r.tokens.owner, JSON.stringify({ cid: r.id, role: 'owner' }));
-    if (r.email) kv.m.set('email:' + r.email.toLowerCase(), r.id);
+    const { tokens, ...rec } = r;
+    env.CLIENT_DO.seed(r.id, { rec, tokens });
+    env.KV.m.set('tok:' + tokens.owner, JSON.stringify({ cid: r.id, role: 'owner' }));
+    if (r.email) env.KV.m.set('email:' + r.email.toLowerCase(), r.id);
     ids.push(r.id);
   }
-  kv.m.set('clients', JSON.stringify(ids));
+  env.KV.m.set('clients', JSON.stringify(ids));
   return fx.records;
 }
 
-export function startServer({ port = 8788, env = {} } = {}) {
-  const kv = new MemKV();
-  seed(kv);
-  const E = { KV: kv, LIVE: 'off', STATUS_KEY: 'local-desk-key', ...env };
+export function startServer({ port = 8788, env: extra = {} } = {}) {
+  const E = makeEnv(extra);
   const server = http.createServer(async (req, res) => {
     try {
       const url = new URL(req.url, `http://localhost:${port}`);
@@ -55,9 +96,9 @@ export function startServer({ port = 8788, env = {} } = {}) {
       fs.createReadStream(p).pipe(res);
     } catch (e) { res.writeHead(500); res.end(String(e)); }
   });
-  const cron = setInterval(() => tick(E).catch(() => {}), 5000);
-  server.on('close', () => clearInterval(cron));
-  return new Promise((ok) => server.listen(port, () => ok({ server, env: E, kv, url: `http://localhost:${port}` })));
+  const alarms = setInterval(() => E.CLIENT_DO.runAlarms().catch(() => {}), 1000);
+  server.on('close', () => clearInterval(alarms));
+  return new Promise((ok) => server.listen(port, () => ok({ server, env: E, kv: E.KV, url: `http://localhost:${port}` })));
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {

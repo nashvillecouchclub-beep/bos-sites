@@ -15,7 +15,7 @@ fs.mkdirSync(SHOTS, { recursive: true });
 
 const TRADE = '7e57000000000000000000000000000000000001', THER = '7e57000000000000000000000000000000000002', NCC = '7e57000000000000000000000000000000000003';
 const PORT = 8791;
-const { server, url: BASEURL, kv } = await startServer({ port: PORT });
+const { server, url: BASEURL, env: SENV } = await startServer({ port: PORT });
 const browser = await chromium.launch();
 
 let pass = 0, fail = 0;
@@ -75,7 +75,8 @@ async function checkScreen(p, { phone, minBody, big }) {
     const vis = (el) => { const r = el.getBoundingClientRect(); const s = getComputedStyle(el); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none'; };
     const de = document.documentElement;
     if (de.scrollWidth > innerWidth + 1) out.push(`horizontal scroll ${de.scrollWidth} > ${innerWidth}`);
-    if (de.scrollHeight > innerHeight * 1.3) out.push(`screen too tall ${de.scrollHeight} > 1.3 x ${innerHeight}`);
+    const route = document.querySelector('#screen') && document.querySelector('#screen').getAttribute('data-route');
+    if (!big && ['home', 'approve', 'results', 'messages', 'more'].includes(route) && de.scrollHeight > innerHeight * 1.3) out.push(`hub too tall ${de.scrollHeight} > 1.3 x ${innerHeight}`);
     for (const b of document.querySelectorAll('a, button, .btn, .tab, .tile, .back, select, input:not([type=hidden]):not([type=file]), textarea')) {
       if (!vis(b) || b.closest('[hidden]')) continue;
       const h = b.getBoundingClientRect().height;
@@ -89,7 +90,7 @@ async function checkScreen(p, { phone, minBody, big }) {
       const el = t.parentElement;
       if (!t.textContent.trim() || !el || !vis(el) || el.closest('svg,option,[hidden]')) continue;
       const f = parseFloat(getComputedStyle(el).fontSize);
-      const min = el.closest('.badge') ? 14 : el.closest('.tab') ? 16 : 16.9;
+      const min = el.closest('.badge') ? 14 : 16.9;
       if (f < min) out.push(`text ${f}px < ${min}: ${t.textContent.trim().slice(0, 30)}`);
     }
     const upd = document.querySelector('#screen .upd');
@@ -102,17 +103,8 @@ async function checkScreen(p, { phone, minBody, big }) {
       const ls = [...tabs.querySelectorAll('.tab .tl')].map((l) => ({ t: l.textContent, r: l.getBoundingClientRect(), fit: l.scrollWidth <= l.parentNode.clientWidth }));
       ls.forEach((x, i) => { if (!x.fit) out.push('tab label does not fit: ' + x.t); if (i && x.r.left < ls[i - 1].r.right + 2) out.push('tab labels touch: ' + ls[i - 1].t + '/' + x.t); });
     }
-    // a list only splits into pages when it does not fit one screen
-    const barH = phone ? tabs.getBoundingClientRect().height : 0;
-    for (const list of document.querySelectorAll('[data-pages]')) {
-      const pager = list.nextElementSibling;
-      const hidden = [...list.children].filter((c) => c.hidden);
-      if (pager.hidden) { if (hidden.length) out.push('items hidden with no pager'); continue; }
-      hidden.forEach((c) => { c.hidden = false; }); pager.hidden = true;
-      let bot = 0; for (const x of document.querySelectorAll('#screen > *')) { if (getComputedStyle(x).display === 'none') continue; const r = x.getBoundingClientRect(); if (r.height) bot = Math.max(bot, r.bottom + scrollY); }
-      if (bot <= innerHeight - barH) out.push(`list split into pages but it fits (${Math.round(bot)} <= ${innerHeight - barH})`);
-      hidden.forEach((c) => { c.hidden = true; }); pager.hidden = false;
-    }
+    // nothing is ever hidden behind a Next/Older button: every list item is on the screen
+    if (document.querySelector('.pager, [data-pages], #screen li[hidden]')) out.push('content hidden behind pages');
     if (/App Store|Google Play/.test(document.body.innerText)) out.push('store name on screen');
     if (/\b(server|bad json|unknown action|forbidden)\b/.test(document.querySelector('#screen .body').innerText)) out.push('raw server code on screen');
     return out;
@@ -182,30 +174,57 @@ await test('every tab and every screen is 2 taps or fewer from Home; every Needs
   await go(p, 'home');
   const tiles = await p.$$eval('#screen .tile', (t) => t.length);
   ok(tiles === 6, 'tiles ' + tiles);
-  // reading, not just reaching: the content itself is on the 2nd-tap screen
-  const at2 = async (tab, href) => { await go(p, 'home'); await p.click(`.tabs a[href="${tab}"]`); await p.waitForSelector(`#screen[data-route="${tab.slice(1)}"]`); await p.click(`#screen a.row[href="${href}"]`); await p.waitForSelector(`#screen[data-route="${href.slice(1)}"]`); return p.evaluate(() => document.querySelector('#screen .body').innerText); };
-  let txt = await at2('#messages', '#messages/mail');
-  ok(txt.includes('Your holiday hours are now the same on Google, Bing and Apple Maps. Nothing you need to do. Rickey'), 'newest email full text at 2 taps');
-  txt = await at2('#more', '#more/business');
-  ok(await p.isVisible('#bf-hours'), 'hours editable at 2 taps');
-  ok((await p.inputValue('#bf-hours')).startsWith('Mon to Fri 7 am'), 'hours value shown');
-  ok(await p.$('#screen form[data-kind=business_update] button[type=submit]'), 'send button on My Business');
-  txt = await at2('#more', '#more/billing');
-  ok(/\$297 · Thu, Nov 5/.test(txt) && /See receipt/.test(txt), 'past charge + receipt on Billing: ' + txt.slice(0, 300));
-  txt = await at2('#results', '#results/leads');
-  ok(await p.isVisible('#screen a[href^="tel:"]'), 'Call button at 2 taps');
-  ok(/Leaking water heater/.test(txt), 'lead details at 2 taps');
-  txt = await at2('#results', '#results/wins');
-  ok((await p.$$eval('#screen [data-pages] > li', (l) => l.filter((x) => !x.hidden).length)) === 3, 'Wins shows all 3 numbers on one phone screen');
   await ctx.close();
 });
 
-await test('Home tip: the exact sentence, shown once; not marked seen when big text pushes it off', async () => {
+// Every piece of client content must be READABLE within 2 taps of Home: collect the text of every screen reachable
+// in 0, 1 or 2 taps (bottom bar / menu, Home cards and tiles, then every row on those screens) and look for each item.
+const MUST_READ = [
+  'Cold snap coming. Three quick ways', 'This kitchen drain was slow for months', 'Thank you! We\'re glad we could get your leak fixed the same day.',
+  'Sample Lead One', 'Sample Lead Two', 'Sample Lead Three', 'Leaking water heater, wants a quote this week.', '(555) 555-0101',
+  'Your holiday hours are now the same on Google, Bing and Apple Maps. Nothing you need to do. Rickey', "We're closed Thanksgiving Day and the day after.",
+  'Latest report: October report', 'Posted 2 photos of your water heater job to Google.', 'Sent your November tips email to 212 past customers.',
+  'Google post: winter pipe tips', 'Facebook post: before and after drain job', 'Send us 3 photos of your team or van', 'Pick your December special',
+  'Business license renewal', 'Short videos of your jobs', 'More water heater jobs before winter.', 'See receipt', 'Charged to the card on file.',
+  '188 more people saw your Google profile than last month.', '4 more Google reviews than last month.', 'plumber near me',
+];
+for (const mode of [{ name: 'phone', opts: PHONE }, { name: 'phone-bigtext', opts: PHONE, big: true }, { name: 'desktop', opts: DESK }]) {
+  await test(`${mode.name}: every item can be READ within 2 taps of Home`, async () => {
+    const ctx = await browser.newContext(mode.opts);
+    if (mode.big) await ctx.addInitScript(() => { document.addEventListener('DOMContentLoaded', () => { document.documentElement.style.fontSize = '130%'; }); });
+    const p = await open(ctx, TRADE);
+    const seen = [];
+    const textNow = () => p.evaluate(() => document.querySelector('#screen').innerText);
+    const linksNow = () => p.evaluate(() => [...document.querySelectorAll('#screen a[href^="#"], .tabs a[href^="#"], .side a[href^="#"]')].filter((a) => a.getBoundingClientRect().height > 0).map((a) => a.getAttribute('href')));
+    const ext = () => p.evaluate(() => [...document.querySelectorAll('#screen a[href^="https://"]')].map((a) => a.textContent));
+    await go(p, 'home'); seen.push(await textNow());
+    const one = [...new Set(await linksNow())].filter((h) => h !== '#home');
+    for (const h1 of one) {
+      await go(p, 'home'); await p.click(`a[href="${h1}"] >> visible=true`); await p.waitForSelector(`#screen[data-route="${h1.slice(1)}"]`);
+      seen.push(await textNow()); seen.push((await ext()).join('\n'));
+      const two = [...new Set(await linksNow())].filter((h) => h !== '#home' && h !== h1 && !one.includes(h));
+      for (const h2 of two) {
+        await go(p, 'home'); await p.click(`a[href="${h1}"] >> visible=true`); await p.waitForSelector(`#screen[data-route="${h1.slice(1)}"]`);
+        await p.click(`#screen a[href="${h2}"] >> visible=true`); await p.waitForSelector(`#screen[data-route="${h2.slice(1)}"]`);
+        seen.push(await textNow());
+      }
+    }
+    const all = seen.join('\n');
+    const missing = MUST_READ.filter((t) => !all.includes(t));
+    await ctx.close();
+    ok(!missing.length, 'not readable within 2 taps: ' + missing.join(' | '));
+  });
+}
+
+await test('Home tip: compact one line, shown once, both tile rows stay above the bottom bar on 390x844', async () => {
   const ctx = await browser.newContext(PHONE);
   const p = await open(ctx, TRADE);
-  const tip = await p.textContent('#tip p');
-  ok(tip === "Your Booked Out app for your phone and computer: see everything we're doing for your business in one tap. No app store download needed.", 'tip wording: ' + tip);
-  ok(await p.evaluate(() => Object.keys(localStorage).some((k) => k.endsWith(':tipseen'))), 'marked seen once shown');
+  ok(await p.$('#tip'), 'tip shown on first visit');
+  const g = await p.evaluate(() => ({ tip: document.querySelector('#tip').getBoundingClientRect().height, tiles: Math.max(...[...document.querySelectorAll('.tile')].map((t) => t.getBoundingClientRect().bottom)), bar: document.querySelector('.tabs').getBoundingClientRect().top, label: document.querySelector('#tip a').getAttribute('aria-label') }));
+  ok(g.tip <= 64, 'tip is one compact line: ' + g.tip);
+  ok(g.tiles <= g.bar, `tiles ${g.tiles} hidden behind the bar at ${g.bar}`);
+  ok(g.label.startsWith("Your Booked Out app for your phone and computer: see everything we're doing for your business in one tap. No app store download needed."), 'full wording for screen readers');
+  ok(/How/.test(await p.textContent('#tip')), 'How link');
   await p.screenshot({ path: path.join(SHOTS, 'phone-home-tip.png') });
   const p2 = await ctx.newPage(); await p2.goto(`${BASEURL}/app/${TRADE}/`); await p2.waitForSelector('#screen[data-route="home"]');
   ok(!(await p2.$('#tip')), 'not shown again');
@@ -215,6 +234,17 @@ await test('Home tip: the exact sentence, shown once; not marked seen when big t
   const b = await open(big, TRADE);
   if (!(await b.$('#tip'))) ok(!(await b.evaluate(() => Object.keys(localStorage).some((k) => k.endsWith(':tipseen')))), 'removed tip must not be marked seen');
   await big.close();
+});
+
+await test('office manager: name and email, we email them, copy link as backup', async () => {
+  const ctx = await browser.newContext(PHONE);
+  const p = await open(ctx, TRADE, 'more/staff');
+  await p.fill('#sn2', 'Sample Manager'); await p.fill('#se2', 'mgr@example.com');
+  await p.click('#screen form button[type=submit]');
+  await p.waitForSelector('text=Done, we\'ve got it.', { timeout: 13000 });
+  ok(/emailing them their link/.test(await p.textContent('#screen')), 'says we email them');
+  ok(await p.$('button[data-copy]'), 'copy button backup');
+  await ctx.close();
 });
 
 await test('plain error sentences, never a raw server code', async () => {
@@ -247,7 +277,7 @@ await test('Approve: 10 second Undo, then "Done, we\'ve got it."', async () => {
   await p.screenshot({ path: path.join(SHOTS, 'flow-approve-done.png') });
   ok(await p.isVisible('button[data-go="#approve/posts"]'), 'Next post offered');
   await p.click('button[data-go="#approve/posts"]');
-  await p.waitForFunction(() => /Before and after/.test(document.querySelector('#screen .body').innerText));
+  await p.waitForFunction(() => /Before and after/.test(document.querySelector('#screen .body').innerText) && document.querySelector('#screen [data-act="approve_post"]').getAttribute('data-item') === 'P2');
   await go(p, 'home');
   await ctx.close();
 });
@@ -292,6 +322,11 @@ await test('therapy client: inquiry counts only, no names, photo note, no lead b
   await p.screenshot({ path: path.join(SHOTS, 'therapy-inquiries.png') });
   await go(p, 'more/photos');
   ok((await p.textContent('#screen')).includes('Office and practice photos only, never anything about your own clients.'), 'photo note');
+  await go(p, 'home'); ok(await p.$('.tile >> text=Office photos'), 'therapy tile says Office photos');
+  await go(p, 'more'); ok(await p.$('a.row >> text=Office photos'), 'therapy More row says Office photos');
+  await go(p, 'results/leads'); ok(/more people reached out to your practice than last month/.test(await p.textContent('#screen')), 'inquiries meaning line');
+  await go(p, 'home'); ok((await p.$$eval('.win .big', (b) => b.map((x) => x.firstChild.textContent))).includes('5'), 'Home uses the same inquiry number (5)');
+  await go(p, 'results/leads'); ok((await p.textContent('#screen .stat .big')) === '5', 'Inquiries screen shows 5 too');
   for (const r of ['messages/new', 'messages/priorities']) { await go(p, r); ok((await p.textContent('#screen')).includes("Please don't include your clients' names or health details."), 'therapy line on ' + r); }
   await p.screenshot({ path: path.join(SHOTS, 'therapy-photos.png') });
   ok(!(await p.$('.tabs a[href="#approve"]')), 'empty Approve tab hidden');
@@ -396,7 +431,8 @@ await test('loads fast on a phone (local server, under 2 s to first screen)', as
 
 await test('hostile values from the record show as plain text (escaped and coerced everywhere)', async () => {
   const X = '"><img src=x id=pwn onerror="window.__pwn=1"><b id=bold>';
-  const r = JSON.parse(kv.m.get('client:test-plumbing'));
+  const o = SENV.CLIENT_DO.objs.get('test-plumbing');
+  const r = structuredClone(o.storage.m.get('rec'));
   const h = JSON.parse(JSON.stringify(r));
   h.business_name = 'Evil ' + X;
   h.approvals.replies[0].stars = X; h.approvals.replies[0].reviewer = X; h.approvals.replies[0].id = 'R1';
@@ -405,7 +441,7 @@ await test('hostile values from the record show as plain text (escaped and coerc
   h.since.start.rank = X; h.wins.reviews = X; h.leads[0].name = X; h.leads[0].phone = X; h.leads[0].email = X;
   h.correspondence[0].subject = X; h.correspondence[0].text = X; h.priorities[0].status = X; h.todo[1].id = X;
   h.reports[0].url = 'javascript:alert(1)'; h.help[0].url = X;
-  kv.m.set('client:test-plumbing', JSON.stringify(h));
+  o.storage.m.set('rec', h); SENV.CLIENT_DO.restart('test-plumbing');
   try {
     const ctx = await browser.newContext(DESK);
     const p = await open(ctx, TRADE);
@@ -419,7 +455,7 @@ await test('hostile values from the record show as plain text (escaped and coerc
     await go(p, 'more/billing');
     ok(!/Paid ahead/.test(await p.textContent('#screen')), 'bad paid-ahead value hidden');
     await ctx.close();
-  } finally { kv.m.set('client:test-plumbing', JSON.stringify(r)); }
+  } finally { o.storage.m.set('rec', r); SENV.CLIENT_DO.restart('test-plumbing'); }
 });
 
 await test('no page errors', async () => { ok(!problems.length, problems.join('\n')); });

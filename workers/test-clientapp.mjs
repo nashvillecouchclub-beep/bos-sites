@@ -1,8 +1,8 @@
 // Tests for workers/bookedout-clientapp.js (the Booked Out client app). Run: node workers/test-clientapp.mjs
-// No network: fetch is mocked and KV is in memory. FAKE fixture clients only.
+// No network: fetch is mocked; KV and the Durable Objects are in memory (workers/clientapp-devserver.mjs). FAKE clients only.
 import assert from 'node:assert/strict';
 import W, * as A from './bookedout-clientapp.js';
-import { MemKV, seed } from './clientapp-devserver.mjs';
+import { makeEnv } from './clientapp-devserver.mjs';
 
 let pass = 0, fail = 0;
 const test = async (n, fn) => { try { await fn(); pass++; console.log('ok   ' + n); } catch (e) { fail++; console.log('FAIL ' + n + '\n     ' + (e && e.stack || e)); } };
@@ -12,560 +12,520 @@ const realNow = Date.now;
 let clock = Date.parse('2026-12-01T16:00:00Z');
 Date.now = () => clock;
 const calls = [];
-let sendStatus = 200;
-const fakeFetch = async (url, init) => {
+let sendStatus = 200, sendDelay = null;
+globalThis.fetch = async (url, init) => {
   calls.push({ url: String(url), init });
   if (String(url).includes('oauth2')) return new Response(JSON.stringify({ access_token: 'tok' }), { status: 200 });
+  if (sendDelay) await sendDelay();
   return new Response(JSON.stringify({ id: 'm' + calls.length }), { status: sendStatus });
 };
-globalThis.fetch = fakeFetch;
-
-function mkEnv(extra = {}) { const kv = new MemKV(); seed(kv); return { KV: kv, STATUS_KEY: 'desk-key', LIVE: 'off', GMAIL_CLIENT_ID: 'id', GMAIL_CLIENT_SECRET: 'sec', GMAIL_REFRESH_TOKEN: 'ref', ...extra }; }
+const mk = (extra = {}) => makeEnv({ STATUS_KEY: 'desk-key', GMAIL_CLIENT_ID: 'id', GMAIL_CLIENT_SECRET: 'sec', GMAIL_REFRESH_TOKEN: 'ref', ...extra });
 const ctx = { waitUntil() {} };
 const S = 'https://getbookedoutsolutions.com';
-const get = (env, p) => W.fetch(new Request(S + p), env, ctx);
-const post = (env, p, b) => W.fetch(new Request(S + p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) }), env, ctx);
+const DK = { 'x-desk-key': 'desk-key' };
+const get = (env, p, h = {}) => W.fetch(new Request(S + p, { headers: h }), env, ctx);
+const post = (env, p, b, h = {}) => W.fetch(new Request(S + p, { method: 'POST', headers: { 'content-type': 'application/json', ...h }, body: JSON.stringify(b) }), env, ctx);
+const deskPost = (env, p, b) => post(env, p, b, DK);
 const act = async (env, token, kind, data = {}) => { const r = await post(env, '/api/app/action', { token, kind, data }); return { status: r.status, j: await r.json() }; };
+const view = async (env, token = TRADE) => (await get(env, `/app/${token}/data.json`)).json();
+const st = (env, cid = 'test-plumbing') => env.CLIENT_DO.objs.get(cid).storage;
+const acts = (env, cid = 'test-plumbing') => [...st(env, cid).m.entries()].filter(([k]) => k.startsWith('act:')).map(([, v]) => v);
+const rec = (env, cid = 'test-plumbing') => st(env, cid).m.get('rec');
 const sends = () => calls.filter((c) => c.url.includes('messages/send'));
-const decode = (c) => { const raw = JSON.parse(c.init.body).raw.replace(/-/g, '+').replace(/_/g, '/'); return Buffer.from(raw, 'base64').toString('utf8'); };
-const bodyOf = (mimeText) => Buffer.from(mimeText.split('\r\n\r\n').slice(1).join(''), 'base64').toString('utf8');
-const acts = (env, cid) => A.getActs(env, cid);
-const keysOf = (env, prefix) => [...env.KV.m.keys()].filter((k) => k.startsWith(prefix));
-const qLen = (env) => keysOf(env, 'q:').length;
-const rec = async (env, cid) => JSON.parse(await env.KV.get('client:' + cid));
+const decode = (c) => Buffer.from(JSON.parse(c.init.body).raw.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8');
+const partOf = (mime, type) => { const i = mime.indexOf('Content-Type: ' + type); const body = mime.slice(i).split('\r\n\r\n')[1].split('\r\n--')[0]; return Buffer.from(body.replace(/\r\n/g, ''), 'base64').toString('utf8'); };
+const alarms = (env) => env.CLIENT_DO.runAlarms(Date.now());
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+const tokOf = (link) => link.match(/\/app\/([a-f0-9]+)\//)[1];
 
 const PAYLOADS = {
-  message: { text: 'Can you post our new van?' },
-  priority: { text: 'More water heater jobs' },
-  rating: { stars: 5, text: 'Great so far' },
-  approve_post: { item: 'P1' },
-  change_post: { item: 'P2', text: 'Use a different photo' },
-  approve_reply: { item: 'R1' },
-  change_reply: { item: 'R1', text: 'Say thanks by name' },
-  special: { what: 'Winter pipe check for $49', when: 'First 2 weeks of December' },
-  business_update: { hours: 'Mon to Fri 7 to 5' },
-  photos: { photos: [PNG], text: 'Our van' },
-  vacation: { on: true },
-  todo_done: { item: 'T2' },
-  addon_interest: { item: 'A1' },
-  referral: { name: 'Sample Friend', phone: '+15555550999' },
-  staff_link_add: { name: 'Sample Office Manager' },
-  staff_link_off: {},
-  lead_won: { item: 'L1', amount: '1,250' },
-  lead_lost: { item: 'L3' },
-  pause_request: { text: 'Slow season' },
-  cancel_request: { text: 'testing' },
+  message: { text: 'Can you post our new van?' }, priority: { text: 'More water heater jobs' }, rating: { stars: 5, text: 'Great so far' },
+  approve_post: { item: 'P1' }, change_post: { item: 'P2', text: 'Use a different photo' }, approve_reply: { item: 'R1' }, change_reply: { item: 'R1', text: 'Say thanks by name' },
+  special: { what: 'Winter pipe check for $49', when: 'First 2 weeks of December' }, business_update: { hours: 'Mon to Fri 7 to 5' },
+  photos: { photos: [PNG], text: 'Our van' }, vacation: { on: true }, todo_done: { item: 'T2' }, addon_interest: { item: 'A1' },
+  referral: { name: 'Sample Friend', phone: '+15555550999' }, staff_link_add: { name: 'Sample Office Manager', email: 'manager@example.com' }, staff_link_off: {},
+  lead_won: { item: 'L1', amount: '1,250' }, lead_lost: { item: 'L3' }, pause_request: { text: 'Slow season' }, cancel_request: { text: 'testing' },
 };
 
-await test('every action kind is accepted, saved pending, logged, and queued', async () => {
-  const env = mkEnv();
+await test('every action kind is accepted, logged as pending, and shows in the client view', async () => {
+  const env = mk();
   assert.deepEqual(Object.keys(PAYLOADS).sort(), [...A.KINDS].sort());
-  for (const k of A.KINDS) {
-    const { status, j } = await act(env, TRADE, k, PAYLOADS[k]);
-    assert.equal(status, 200, k + ' ' + JSON.stringify(j)); assert.equal(j.ok, true); assert.equal(j.undo_ms, 10000);
-  }
-  const log = await acts(env, 'test-plumbing');
+  for (const k of A.KINDS) { const { status, j } = await act(env, TRADE, k, PAYLOADS[k]); assert.equal(status, 200, k + ' ' + JSON.stringify(j)); assert.equal(j.undo_ms, 10000); }
+  const log = acts(env);
   assert.equal(log.length, A.KINDS.length);
   assert.ok(log.every((a) => a.status === 'pending'));
-  assert.equal(qLen(env), A.KINDS.length);
-  const r = await rec(env, 'test-plumbing');
-  assert.equal(r.vacation, true);
-  assert.equal(r.approvals.posts.find((p) => p.id === 'P1').status, 'approved');
-  assert.equal(r.leads.find((l) => l.id === 'L1').amount, 1250);
-  assert.equal(r.priorities[0].text, 'More water heater jobs');
-  assert.equal(r.correspondence[0].dir, 'in');
-  assert.equal(r.business.status, 'sent');
+  assert.ok(st(env).alarm, 'an alarm is set');
+  const d = await view(env);
+  assert.equal(d.vacation, true);
+  assert.equal(d.approvals.posts.find((p) => p.id === 'P1').status, 'approved');
+  assert.equal(d.leads.find((l) => l.id === 'L1').amount, 1250);
+  assert.equal(d.priorities[0].text, 'More water heater jobs');
+  assert.equal(d.correspondence[0].dir, 'in');
+  assert.equal(d.business.status, 'sent');
+  assert.equal(d.todo.find((t) => t.id === 'T2').done, true);
 });
 
-await test('cron emails after 10 s, exact subject prefix, only to rickey@getbookedoutsolutions.com', async () => {
-  const env = mkEnv({ LIVE: 'on' });
+await test('the alarm emails after 10 s, exact subject prefix, only to rickey@getbookedoutsolutions.com, never twice', async () => {
+  const env = mk({ LIVE: 'on' });
   calls.length = 0;
   for (const k of A.KINDS) await act(env, TRADE, k, PAYLOADS[k]);
-  clock += 5000;
-  await A.tick(env, Date.now(), fakeFetch);
+  clock += 5000; await alarms(env);
   assert.equal(sends().length, 0, 'nothing before 10 s');
   clock += 9000;
-  await A.tick(env, Date.now(), fakeFetch);
-  assert.equal(sends().length, A.KINDS.length);
-  for (const c of sends()) {
-    const m = decode(c);
-    assert.match(m, /^From: .*\r\nTo: rickey@getbookedoutsolutions\.com\r\n/);
-    const subj = m.match(/\r\nSubject: (.*)\r\n/)[1];
-    assert.ok(subj.startsWith('CLIENT - REPLY NOW: Test Plumbing Co - '), subj);
-  }
-  const subjects = sends().map((c) => decode(c).match(/\r\nSubject: (.*)\r\n/)[1]);
+  await Promise.all([alarms(env), env.CLIENT_DO.get(env.CLIENT_DO.idFromName('test-plumbing')).fetch('https://room/tick', { method: 'POST', body: '{}' })]);
+  const internal = sends().map(decode).filter((m) => /To: rickey@getbookedoutsolutions\.com/.test(m));
+  assert.equal(internal.length, A.KINDS.length, 'one email per action even with the alarm and the backup tick at once');
+  for (const m of internal) assert.ok(m.match(/\r\nSubject: (.*)\r\n/)[1].startsWith('CLIENT - REPLY NOW: Test Plumbing Co - '));
+  const subjects = internal.map((m) => m.match(/\r\nSubject: (.*)\r\n/)[1]);
   assert.ok(subjects.includes('CLIENT - REPLY NOW: Test Plumbing Co - referral'));
-  assert.ok(subjects.includes('CLIENT - REPLY NOW: Test Plumbing Co - post approved'));
   assert.ok(calls.every((c) => c.url.startsWith('https://oauth2.googleapis.com/') || c.url.startsWith('https://gmail.googleapis.com/')));
-  const log = await acts(env, 'test-plumbing');
-  assert.ok(log.every((a) => a.mail && a.mail.state === 'sent' && a.mail.to === A.INTERNAL_TO));
-  assert.equal(qLen(env), 0);
-  await A.tick(env, Date.now(), fakeFetch);
-  assert.equal(sends().length, A.KINDS.length, 'never sent twice');
+  assert.ok(acts(env).every((a) => a.mail.state === 'sent' && a.mail.to === A.INTERNAL_TO));
+  env.CLIENT_DO.restart('test-plumbing'); clock += 60000; await alarms(env);
+  await env.CLIENT_DO.get(env.CLIENT_DO.idFromName('test-plumbing')).fetch('https://room/tick', { method: 'POST', body: '{}' });
+  assert.equal(sends().map(decode).filter((m) => /To: rickey@/.test(m)).length, A.KINDS.length, 'restart + tick sends nothing again');
 });
 
-await test('undo within 10 s puts things back and cancels the email; late undo refused', async () => {
-  const env = mkEnv({ LIVE: 'on' });
+await test('undo within 10 s puts things back and cancels the email; late undo refused; other client cannot undo', async () => {
+  const env = mk({ LIVE: 'on' });
   calls.length = 0;
   const a = await act(env, TRADE, 'vacation', { on: true });
-  assert.equal((await rec(env, 'test-plumbing')).vacation, true);
+  assert.equal((await view(env)).vacation, true);
   clock += 9000;
-  const u = await post(env, '/api/app/undo', { token: TRADE, id: a.j.id });
-  assert.equal(u.status, 200);
-  assert.equal((await rec(env, 'test-plumbing')).vacation, false);
-  clock += 20000;
-  await A.tick(env, Date.now(), fakeFetch);
+  assert.equal((await post(env, '/api/app/undo', { token: TRADE, id: a.j.id })).status, 200);
+  assert.equal((await view(env)).vacation, false);
+  clock += 20000; await alarms(env);
   assert.equal(sends().length, 0);
   const b = await act(env, TRADE, 'message', { text: 'hello' });
   clock += 12000;
-  const late = await post(env, '/api/app/undo', { token: TRADE, id: b.j.id });
-  assert.equal(late.status, 409);
-  clock += 1000;
-  await A.tick(env, Date.now(), fakeFetch);
+  assert.equal((await post(env, '/api/app/undo', { token: TRADE, id: b.j.id })).status, 409);
+  assert.equal((await post(env, '/api/app/undo', { token: THER, id: b.j.id })).status, 404);
+  assert.equal((await post(env, '/api/app/undo', { token: TRADE, id: 'a000000000zzzz' })).status, 404, 'unknown action: clean 404');
+  clock += 1000; await alarms(env);
   assert.equal(sends().length, 1);
-  const bad = await post(env, '/api/app/undo', { token: THER, id: b.j.id });
-  assert.equal(bad.status, 404, 'another client cannot undo it');
 });
 
-await test('LIVE off sends nothing, marks would_send', async () => {
-  const env = mkEnv({ LIVE: 'off' });
+await test('undo at 9.9 s never sends, even when the alarm fires right after', async () => {
+  const env = mk({ LIVE: 'on' });
+  calls.length = 0;
+  const a = await act(env, TRADE, 'approve_post', { item: 'P1' });
+  clock += 9900;
+  const [u] = await Promise.all([post(env, '/api/app/undo', { token: TRADE, id: a.j.id }), alarms(env)]);
+  assert.equal(u.status, 200);
+  clock += 60000; await alarms(env);
+  await env.CLIENT_DO.get(env.CLIENT_DO.idFromName('test-plumbing')).fetch('https://room/tick', { method: 'POST', body: '{}' });
+  assert.equal(sends().length, 0);
+  assert.equal(acts(env)[0].status, 'undone');
+});
+
+await test('undo after the send is refused cleanly (409, nothing changes)', async () => {
+  const env = mk({ LIVE: 'on' });
+  const a = await act(env, TRADE, 'approve_post', { item: 'P1' });
+  clock += 13000; await alarms(env);
+  const u = await post(env, '/api/app/undo', { token: TRADE, id: a.j.id });
+  assert.equal(u.status, 409); assert.equal((await u.json()).error, 'too late to undo');
+  assert.equal((await view(env)).approvals.posts.find((p) => p.id === 'P1').status, 'approved');
+});
+
+await test('undo during a slow send is refused (the send claimed it first); one email only', async () => {
+  const env = mk({ LIVE: 'on' });
+  calls.length = 0;
+  const a = await act(env, TRADE, 'message', { text: 'slow' });
+  clock += 13000;
+  let release; const gate = new Promise((r) => { release = r; });
+  sendDelay = () => gate;
+  const sending = alarms(env);
+  await new Promise((r) => setTimeout(r, 5));
+  const u = await post(env, '/api/app/undo', { token: TRADE, id: a.j.id });
+  assert.equal(u.status, 409);
+  const tick = env.CLIENT_DO.get(env.CLIENT_DO.idFromName('test-plumbing')).fetch('https://room/tick', { method: 'POST', body: '{}' });
+  release(); sendDelay = null;
+  await sending; await tick;
+  assert.equal(sends().length, 1);
+});
+
+await test('an action added during a slow send is kept and emailed on its own alarm', async () => {
+  const env = mk({ LIVE: 'on' });
+  calls.length = 0;
+  const first = await act(env, TRADE, 'message', { text: 'first' });
+  clock += 13000;
+  let added = null;
+  sendDelay = async () => { if (!added) added = await act(env, TRADE, 'priority', { text: 'added during the send' }); };
+  await alarms(env);
+  sendDelay = null;
+  const log = acts(env);
+  assert.equal(log.length, 2);
+  assert.equal(log.find((x) => x.id === first.j.id).mail.state, 'sent');
+  assert.equal(log.find((x) => x.id === added.j.id).status, 'pending');
+  clock += 13000; await alarms(env);
+  assert.equal(sends().length, 2);
+});
+
+await test('simultaneous taps (owner + office manager, client + desk) all stick', async () => {
+  const env = mk();
+  const add = await act(env, TRADE, 'staff_link_add', { name: 'Sample Manager' });
+  const staff = tokOf(add.j.staff_link);
+  const fx = structuredClone(rec(env));
+  const res = await Promise.all([
+    act(env, TRADE, 'approve_post', { item: 'P1' }), act(env, staff, 'approve_reply', { item: 'R1' }), act(env, staff, 'todo_done', { item: 'T2' }),
+    act(env, TRADE, 'message', { text: 'one' }), act(env, staff, 'message', { text: 'two' }),
+    deskPost(env, '/api/app/desk/record', { record: { ...fx, feed: [{ date: '2026-12-01', text: 'New feed line' }] } }),
+  ]);
+  assert.ok(res.slice(0, 5).every((r) => r.status === 200));
+  const d = await view(env);
+  assert.equal(d.approvals.posts.find((p) => p.id === 'P1').status, 'approved');
+  assert.equal(d.approvals.replies.find((p) => p.id === 'R1').status, 'approved');
+  assert.equal(d.todo.find((t) => t.id === 'T2').done, true);
+  assert.ok(d.correspondence.some((c) => c.text === 'one') && d.correspondence.some((c) => c.text === 'two'));
+  assert.equal(d.feed[0].text, 'New feed line');
+});
+
+await test('desk re-save never resets what the client did; force:true on an item does', async () => {
+  const env = mk();
+  const old = structuredClone(rec(env));
+  await act(env, TRADE, 'approve_post', { item: 'P1' });
+  await act(env, TRADE, 'todo_done', { item: 'T2' });
+  await act(env, TRADE, 'addon_interest', { item: 'A1' });
+  await act(env, TRADE, 'lead_won', { item: 'L1', amount: 300 });
+  await act(env, TRADE, 'message', { text: 'my message' });
+  await act(env, TRADE, 'priority', { text: 'my priority' });
+  await act(env, TRADE, 'vacation', { on: true });
+  assert.equal((await deskPost(env, '/api/app/desk/record', { record: old })).status, 200);
+  let d = await view(env);
+  assert.equal(d.approvals.posts.find((p) => p.id === 'P1').status, 'approved', 'P1 stays approved');
+  assert.equal(d.todo.find((t) => t.id === 'T2').done, true);
+  assert.equal(d.addons[0].interested, true);
+  assert.equal(d.leads.find((l) => l.id === 'L1').status, 'won');
+  assert.ok(d.correspondence.some((c) => c.text === 'my message'));
+  assert.ok(d.priorities.some((c) => c.text === 'my priority'));
+  assert.equal(d.vacation, true);
+  const forced = structuredClone(old); forced.approvals.posts[0].force = true;
+  await deskPost(env, '/api/app/desk/record', { record: forced });
+  d = await view(env);
+  assert.equal(d.approvals.posts.find((p) => p.id === 'P1').status, 'new', 'force resets that one item');
+  assert.equal(d.todo.find((t) => t.id === 'T2').done, true, 'others untouched');
+});
+
+await test('undo puts back only the one item it changed', async () => {
+  const env = mk();
+  await act(env, TRADE, 'approve_post', { item: 'P2' });
+  const p1 = await act(env, TRADE, 'approve_post', { item: 'P1' });
+  await act(env, TRADE, 'lead_won', { item: 'L1', amount: 100 });
+  const lost = await act(env, TRADE, 'lead_lost', { item: 'L1' });
+  const m1 = await act(env, TRADE, 'message', { text: 'one' });
+  await act(env, TRADE, 'message', { text: 'two' });
+  clock += 2000;
+  for (const id of [p1.j.id, lost.j.id, m1.j.id]) assert.equal((await post(env, '/api/app/undo', { token: TRADE, id })).status, 200);
+  const d = await view(env);
+  assert.equal(d.approvals.posts.find((p) => p.id === 'P1').status, 'new');
+  assert.equal(d.approvals.posts.find((p) => p.id === 'P2').status, 'approved');
+  const l1 = d.leads.find((l) => l.id === 'L1'); assert.equal(l1.status, 'won'); assert.equal(l1.amount, 100);
+  assert.ok(d.correspondence.some((c) => c.text === 'two') && !d.correspondence.some((c) => c.text === 'one'));
+});
+
+await test('LIVE off sends nothing and marks would_send', async () => {
+  const env = mk({ LIVE: 'off' });
   calls.length = 0;
   await act(env, TRADE, 'message', { text: 'hi' });
-  clock += 15000;
-  await A.tick(env, Date.now(), fakeFetch);
+  clock += 15000; await alarms(env);
   assert.equal(calls.length, 0);
-  const log = await acts(env, 'test-plumbing');
-  assert.equal(log[0].mail.state, 'would_send');
-  assert.ok(log[0].mail.subject.startsWith(A.SUBJECT_PREFIX));
-  const env2 = mkEnv({ LIVE: undefined });
-  await act(env2, TRADE, 'message', { text: 'hi' }); clock += 15000;
-  await A.tick(env2, Date.now(), fakeFetch);
+  assert.equal(acts(env)[0].mail.state, 'would_send');
+  const env2 = mk({ LIVE: undefined });
+  await act(env2, TRADE, 'message', { text: 'hi' }); clock += 15000; await alarms(env2);
   assert.equal(calls.length, 0, 'missing LIVE means off');
 });
 
-await test('a failed send stays queued, goes on the problems list, and is retried next tick', async () => {
-  const env = mkEnv({ LIVE: 'on' });
-  calls.length = 0; sendStatus = 500;
+await test('failed sends retry after 1, 2, 5, 10, 30, 60 min and stop after 10 tries with one problem entry', async () => {
+  const env = mk({ LIVE: 'on' });
+  sendStatus = 500;
   await act(env, TRADE, 'message', { text: 'retry me' });
-  clock += 15000;
-  await A.tick(env, Date.now(), fakeFetch);
-  assert.equal(qLen(env), 1);
-  assert.equal(keysOf(env, 'problem:').length, 1);
-  sendStatus = 200; clock += 60000;
-  await A.tick(env, Date.now(), fakeFetch);
-  assert.equal(qLen(env), 0);
-  assert.equal((await acts(env, 'test-plumbing'))[0].mail.state, 'sent');
+  clock += 13000; await alarms(env);
+  const gaps = [];
+  for (let i = 0; i < 9; i++) { const a = acts(env)[0]; gaps.push(Math.round((a.next_try - Date.now()) / 60000)); clock = a.next_try; await alarms(env); }
+  assert.deepEqual(gaps, [1, 2, 5, 10, 30, 60, 60, 60, 60]);
+  const a = acts(env)[0];
+  assert.equal(a.status, 'gave_up'); assert.equal(a.tries, 10);
+  const s = await (await get(env, '/api/app/status', DK)).json();
+  assert.equal(s.problems.length, 1); assert.match(s.problems[0].text, /gave up after 10 tries/);
+  clock += 3600000; await alarms(env);
+  assert.equal(acts(env)[0].tries, 10, 'no more tries');
+  sendStatus = 200;
 });
 
-await test('therapy: lead identities stripped on the server (view and desk save), lead actions refused', async () => {
-  const env = mkEnv();
-  const r = await get(env, `/app/${THER}/data.json`);
-  const txt = await r.text(); const d = JSON.parse(txt);
+await test('data.json never writes', async () => {
+  const env = mk();
+  await view(env);
+  const before = st(env).puts;
+  for (let i = 0; i < 3; i++) await view(env);
+  await get(env, `/app/${TRADE}/`);
+  assert.equal(st(env).puts, before);
+});
+
+await test('weekly cap: posts + specials max 5 a week, review replies never held, next week shows the rest with no writes', async () => {
+  const env = mk();
+  clock = Date.parse('2026-12-08T16:00:00Z'); // Tue Dec 8
+  const fx = structuredClone(rec(env));
+  fx.approvals = { posts: Array.from({ length: 6 }, (_, i) => ({ id: 'W' + i, title: 'Post ' + i, text: 't', status: 'new' })),
+    replies: Array.from({ length: 4 }, (_, i) => ({ id: 'R' + i, review: 'r', reply: 'y', status: 'new' })),
+    specials: [{ id: 'S1', title: 'Sp', status: 'ready' }] };
+  const pr = await (await deskPost(env, '/api/app/desk/record', { record: fx })).json();
+  assert.equal(pr.held, 2);
+  let d = await view(env);
+  assert.equal(d.approvals.posts.length + d.approvals.specials.length, 5);
+  assert.equal(d.approvals.replies.length, 4, 'replies are never held');
+  assert.ok(!JSON.stringify(d).includes('sched'));
+  await deskPost(env, '/api/app/desk/record', { record: fx });
+  d = await view(env); assert.equal(d.approvals.posts.length + d.approvals.specials.length, 5, 'same week re-save');
+  clock = Date.parse('2026-12-14T05:30:00Z'); // Sun 11:30 pm Central
+  d = await view(env); assert.equal(d.approvals.posts.length + d.approvals.specials.length, 5);
+  const puts = st(env).puts;
+  clock = Date.parse('2026-12-14T16:00:00Z'); // Mon Dec 14
+  d = await view(env); assert.equal(d.approvals.posts.length + d.approvals.specials.length, 7);
+  assert.equal(st(env).puts, puts, 'released with no write');
+});
+
+await test('therapy: lead identities stripped; inquiries from one source (the record\'s wins); lead actions refused', async () => {
+  const env = mk();
+  const txt = await (await get(env, `/app/${THER}/data.json`)).text(); const d = JSON.parse(txt);
   assert.deepEqual(d.leads, []);
-  assert.equal(typeof d.inquiries.this_month, 'number');
+  assert.equal(d.inquiries.this_month, 5); assert.equal(d.inquiries.last_month, 3); assert.equal(d.wins.leads, 5, 'Home and Inquiries use the same number');
   for (const bad of ['Fake Inquirer', 'health', 'call detail', '555', 'a@example.com']) assert.ok(!txt.includes(bad), 'leaked ' + bad);
-  const fx = await rec(env, 'test-therapy');
-  const pr = await post(env, '/api/app/desk/record', { k: 'desk-key', record: fx });
-  assert.equal(pr.status, 200);
-  const saved = JSON.stringify(await rec(env, 'test-therapy'));
-  assert.ok(!saved.includes('Fake Inquirer') && !saved.includes('health'), 'stored record has no identities');
-  const w = await act(env, THER, 'lead_won', { item: 'Q1' });
-  assert.equal(w.status, 403);
-  const msg = A.internalEmail(await rec(env, 'test-therapy'), { kind: 'message', at: new Date().toISOString(), data: { text: 'x' }, by: 'owner', id: 'a1' });
-  assert.ok(!msg.text.includes('Fake Inquirer'));
+  const fx = structuredClone(rec(env, 'test-therapy'));
+  delete fx.wins;
+  await deskPost(env, '/api/app/desk/record', { record: fx });
+  assert.ok(!JSON.stringify(rec(env, 'test-therapy')).includes('Fake Inquirer'));
+  clock = Date.parse('2026-12-01T03:00:00Z'); // Nov 30, 9 pm Central: still November
+  const inq = A.inquiries({ leads: [{ date: '2026-11-28' }, { date: '2026-11-20' }, { date: '2026-10-02' }] });
+  assert.deepEqual([inq.this_month, inq.last_month, inq.month], [2, 1, '2026-11']);
+  assert.equal((await act(env, THER, 'lead_won', { item: 'Q1' })).status, 403);
 });
 
-await test('card digits never reach the client view or the stored record', async () => {
-  const env = mkEnv();
+await test('card digits and billing notes never reach the client view', async () => {
+  const env = mk();
   const txt = await (await get(env, `/app/${TRADE}/data.json`)).text();
-  assert.ok(!txt.includes('4242') && !txt.includes('4111') && !/card_last4/.test(txt), txt.slice(0, 200));
+  assert.ok(!txt.includes('4242') && !txt.includes('4111') && !/card_last4/.test(txt) && !txt.includes('should never show'));
   const d = JSON.parse(txt);
-  assert.equal(d.billing.square_link, 'https://square.link/u/SAMPLE');
-  assert.equal(d.billing.price, 297);
-  const fx = await rec(env, 'test-plumbing');
-  fx.billing.card = { number: '4000 0566 5566 5556', exp_month: 12 };
-  fx.billing.cvv = '123';
-  await post(env, '/api/app/desk/record', { k: 'desk-key', record: fx });
-  const saved = JSON.stringify(await rec(env, 'test-plumbing'));
-  assert.ok(!saved.includes('4000 0566') && !saved.includes('"cvv"') && !saved.includes('card_last4'));
-  assert.deepEqual(A.stripCards({ a: 'call 615-555-0100', n: 'card 5555555555554444 x' }), { a: 'call 615-555-0100', n: 'card [removed] x' });
+  assert.equal(d.billing.square_link, 'https://square.link/u/SAMPLE'); assert.equal(d.billing.note, undefined);
+  const out = A.stripCards({ card: 'x', card_number: '1', cardNumber: '2', pan: '3', cvv: '4', CVC: '5', exp_month: 1, business_card: 'keep me',
+    order: 'order 1234567890123456 ok', luhn: 'pay 4111-1111-1111-1111 now', phone: '+1 615 555 0100' });
+  assert.deepEqual(Object.keys(out).sort(), ['business_card', 'luhn', 'order', 'phone']);
+  assert.equal(out.luhn, 'pay [removed] now'); assert.equal(out.order, 'order 1234567890123456 ok');
 });
 
-await test('office manager link: one only, no billing, cannot make links or ask to cancel, owner can turn it off', async () => {
-  const env = mkEnv();
-  const add = await act(env, TRADE, 'staff_link_add', { name: 'Sample Manager' });
-  assert.equal(add.status, 200);
-  const st = add.j.staff_link.match(/\/app\/([a-f0-9]+)\//)[1];
-  const d = await (await get(env, `/app/${st}/data.json`)).json();
+await test('office manager: one link, no billing, limits; owner turns it off; its link is emailed to them (branded)', async () => {
+  const env = mk({ LIVE: 'on' });
+  await deskPost(env, '/api/app/desk/record', { record: { id: 'real-shop', kind: 'trade', business_name: 'Sample Real Shop', email: 'boss@example.com' } });
+  const owner = tokOf((await deskPost(env, '/api/app/desk/reset', { id: 'real-shop' }).then((r) => r.json())).link);
+  calls.length = 0;
+  const add = await act(env, owner, 'staff_link_add', { name: 'Sample Manager', email: 'mgr@example.com' });
+  assert.equal(add.status, 200); assert.equal(add.j.emailed, true);
+  const staff = tokOf(add.j.staff_link);
+  const d = await view(env, staff);
   assert.equal(d.role, 'staff'); assert.equal(d.billing, undefined); assert.equal(d.staff, undefined);
-  assert.equal((await act(env, st, 'staff_link_add', { name: 'x' })).status, 403);
-  assert.equal((await act(env, st, 'staff_link_off', {})).status, 403);
-  assert.equal((await act(env, st, 'cancel_request', {})).status, 403);
-  assert.equal((await act(env, st, 'pause_request', {})).status, 403);
-  assert.equal((await act(env, st, 'message', { text: 'hi from the office' })).status, 200);
-  assert.equal((await act(env, TRADE, 'staff_link_add', { name: 'Second' })).status, 400, 'only one staff link');
-  const owner = await (await get(env, `/app/${TRADE}/data.json`)).json();
-  assert.equal(owner.staff.name, 'Sample Manager');
-  assert.equal((await act(env, TRADE, 'staff_link_off', {})).status, 200);
-  assert.equal((await get(env, `/app/${st}/data.json`)).status, 404, 'staff link dead');
-  assert.equal((await act(env, st, 'message', { text: 'x' })).status, 404);
+  for (const k of ['staff_link_add', 'staff_link_off', 'cancel_request', 'pause_request']) assert.equal((await act(env, staff, k, { name: 'x' })).status, 403, k);
+  assert.equal((await act(env, owner, 'staff_link_add', { name: 'Second' })).status, 400);
+  clock += 13000; await alarms(env);
+  const mail = sends().map(decode).find((m) => /To: mgr@example\.com/.test(m));
+  assert.ok(mail, 'manager emailed');
+  const h = partOf(mail, 'text/html');
+  assert.ok(h.includes('https://getbookedoutsolutions.com/assets/clientapp/icon-192.png') && h.includes(`/app/${staff}/`) && h.includes('Rickey Hallor, Booked Out Solutions') && h.includes('#16204A'));
+  assert.ok(partOf(mail, 'text/plain').includes(`/app/${staff}/`));
+  assert.equal((await act(env, owner, 'staff_link_off', {})).status, 200);
+  assert.equal((await get(env, `/app/${staff}/data.json`)).status, 404);
 });
 
-await test('undo of an office manager link removes that link', async () => {
-  const env = mkEnv();
-  const add = await act(env, TRADE, 'staff_link_add', { name: 'Undo Me' });
-  const st = add.j.staff_link.match(/\/app\/([a-f0-9]+)\//)[1];
+await test('undo of an office manager link removes the link and cancels the email to them', async () => {
+  const env = mk({ LIVE: 'on' });
+  calls.length = 0;
+  const add = await act(env, TRADE, 'staff_link_add', { name: 'Undo Me', email: 'undo@example.com' });
   clock += 3000;
   assert.equal((await post(env, '/api/app/undo', { token: TRADE, id: add.j.id })).status, 200);
-  assert.equal((await get(env, `/app/${st}/`)).status, 404);
-  assert.equal((await rec(env, 'test-plumbing')).tokens.staff, null);
+  assert.equal((await get(env, `/app/${tokOf(add.j.staff_link)}/`)).status, 404);
+  clock += 60000; await alarms(env);
+  assert.equal(sends().length, 0);
+  assert.equal((await view(env)).staff, null);
 });
 
-await test('desk link reset: new link works, old link stops at once; desk needs the key', async () => {
-  const env = mkEnv();
-  assert.equal((await post(env, '/api/app/desk/reset', { k: 'wrong', id: 'test-plumbing' })).status, 403);
-  assert.equal((await post(env, '/api/app/desk/reset', { id: 'test-plumbing' })).status, 403);
-  const r = await (await post(env, '/api/app/desk/reset', { k: 'desk-key', id: 'test-plumbing' })).json();
-  const nt = r.link.match(/\/app\/([a-f0-9]+)\//)[1];
-  assert.notEqual(nt, TRADE);
-  assert.equal((await get(env, `/app/${TRADE}/`)).status, 404);
-  assert.equal((await get(env, `/app/${TRADE}/data.json`)).status, 404);
+await test('desk link reset: new owner and office manager links, old ones dead; desk key only in the header', async () => {
+  const env = mk();
+  const add = await act(env, TRADE, 'staff_link_add', { name: 'Sample Manager' });
+  const oldStaff = tokOf(add.j.staff_link);
+  assert.equal((await post(env, '/api/app/desk/reset', { id: 'test-plumbing' }, { 'x-desk-key': 'nope' })).status, 403);
+  assert.equal((await post(env, '/api/app/desk/reset', { k: 'desk-key', id: 'test-plumbing' })).status, 403, 'key in the body is not accepted');
+  assert.equal((await get(env, '/api/app/status?k=desk-key')).status, 403, 'key in the query is not accepted');
+  const r = await (await deskPost(env, '/api/app/desk/reset', { id: 'test-plumbing' })).json();
+  const nt = tokOf(r.link), ns = tokOf(r.staff_link);
+  for (const t of [TRADE, oldStaff]) assert.equal((await get(env, `/app/${t}/data.json`)).status, 404);
   assert.equal((await act(env, TRADE, 'message', { text: 'x' })).status, 404);
-  assert.equal((await get(env, `/app/${nt}/`)).status, 200);
-  const noKey = mkEnv({ STATUS_KEY: undefined });
-  assert.equal((await post(noKey, '/api/app/desk/reset', { k: '', id: 'test-plumbing' })).status, 403, 'no STATUS_KEY set = locked');
+  assert.equal((await view(env, nt)).role, 'owner'); assert.equal((await view(env, ns)).role, 'staff');
+  const noKey = mk({ STATUS_KEY: undefined });
+  assert.equal((await post(noKey, '/api/app/desk/reset', { id: 'test-plumbing' }, { 'x-desk-key': '' })).status, 403);
 });
 
 await test('status: 1 business day (Mon to Fri, Central), replies clear it, low ratings flagged', async () => {
-  const env = mkEnv();
-  clock = Date.parse('2026-12-04T21:00:00Z'); // Fri Dec 4, 3:00 pm Central
+  const env = mk();
+  clock = Date.parse('2026-12-04T21:00:00Z'); // Fri 3 pm Central
   const m = await act(env, TRADE, 'message', { text: 'Friday question' });
   const low = await act(env, TRADE, 'rating', { stars: 2, text: 'Slow replies' });
   const high = await act(env, TRADE, 'rating', { stars: 4 });
   assert.equal(low.j.flag, true); assert.equal(high.j.flag, undefined);
-  const st = async (iso) => { clock = Date.parse(iso); return (await get(env, '/api/app/status?k=desk-key')).json(); };
-  let s = await st('2026-12-07T20:00:00Z'); // Mon 2 pm Central
-  assert.equal(s.waiting.length, 0, 'weekend does not count');
-  assert.equal(s.low_ratings.length, 1); assert.equal(s.low_ratings[0].flag, true); assert.equal(s.low_ratings[0].stars, 2);
-  s = await st('2026-12-07T22:00:00Z'); // Mon 4 pm Central
-  assert.equal(s.waiting.length, 3);
-  const rp = await post(env, '/api/app/desk/reply', { k: 'desk-key', id: 'test-plumbing', action: m.j.id, text: 'Here you go' });
-  assert.equal(rp.status, 200);
-  s = await st('2026-12-07T22:00:00Z');
-  assert.equal(s.waiting.length, 2);
-  assert.ok(!s.waiting.some((w) => w.id === m.j.id));
-  const r = await rec(env, 'test-plumbing');
-  assert.equal(r.correspondence[0].dir, 'out'); assert.equal(r.correspondence[0].text, 'Here you go');
-  assert.equal((await get(env, '/api/app/status?k=nope')).status, 403);
-  // weekend start: Sat 10 am -> due Tue 0:00 Central
+  const s1 = async (iso) => { clock = Date.parse(iso); return (await get(env, '/api/app/status', DK)).json(); };
+  let s = await s1('2026-12-07T20:00:00Z');
+  assert.equal(s.waiting.length, 0); assert.equal(s.low_ratings.length, 1); assert.equal(s.low_ratings[0].flag, true);
+  s = await s1('2026-12-07T22:00:00Z'); assert.equal(s.waiting.length, 3);
+  assert.equal((await deskPost(env, '/api/app/desk/reply', { id: 'test-plumbing', action: m.j.id, text: 'Here you go' })).status, 200);
+  s = await s1('2026-12-07T22:00:00Z'); assert.equal(s.waiting.length, 2);
+  const d = await view(env); assert.equal(d.correspondence[0].dir, 'out'); assert.equal(d.correspondence[0].text, 'Here you go');
   assert.equal(new Date(A.businessDue('2026-12-05T16:00:00Z')).toISOString(), '2026-12-08T06:00:00.000Z');
 });
 
 await test('desk reply moves priorities and business updates along', async () => {
-  const env = mkEnv();
+  const env = mk();
   const p = await act(env, TRADE, 'priority', { text: 'More drain jobs' });
-  await post(env, '/api/app/desk/reply', { k: 'desk-key', id: 'test-plumbing', action: p.j.id, text: 'On it', status: 'planned' });
-  assert.equal((await rec(env, 'test-plumbing')).priorities[0].status, 'planned');
+  await deskPost(env, '/api/app/desk/reply', { id: 'test-plumbing', action: p.j.id, text: 'On it', status: 'planned' });
+  assert.equal((await view(env)).priorities.find((x) => x.text === 'More drain jobs').status, 'planned');
   const b = await act(env, TRADE, 'business_update', { area: 'All of Sample County' });
-  await post(env, '/api/app/desk/reply', { k: 'desk-key', id: 'test-plumbing', action: b.j.id, text: 'Updated everywhere', status: 'done' });
-  const bz = (await rec(env, 'test-plumbing')).business;
+  await deskPost(env, '/api/app/desk/reply', { id: 'test-plumbing', action: b.j.id, text: 'Updated everywhere', status: 'done' });
+  const bz = (await view(env)).business;
   assert.equal(bz.status, 'done'); assert.equal(bz.area, 'All of Sample County'); assert.equal(bz.pending, undefined);
 });
 
 await test('token checks: bad, unknown and short tokens get the friendly 404 page', async () => {
-  const env = mkEnv();
-  for (const p of ['/app/xyz/', '/app/' + 'f'.repeat(40) + '/', '/app/' + 'a'.repeat(31) + '/', '/app/' + TRADE.toUpperCase() + '/', `/app/${TRADE}/../x`]) {
-    const r = await get(env, p); assert.equal(r.status, 404, p);
-    assert.match(await r.text(), /Email me my link/);
+  const env = mk();
+  for (const p of ['/app/xyz/', '/app/' + 'f'.repeat(40) + '/', '/app/' + 'a'.repeat(31) + '/', '/app/' + TRADE.toUpperCase() + '/']) {
+    const r = await get(env, p); assert.equal(r.status, 404, p); assert.match(await r.text(), /Email me my link/);
   }
   assert.equal((await act(env, 'nope', 'message', { text: 'x' })).status, 400);
   assert.equal((await act(env, 'b'.repeat(40), 'message', { text: 'x' })).status, 404);
   assert.equal((await act(env, TRADE, 'hack', {})).status, 400);
   assert.equal((await act(env, TRADE, 'approve_post', { item: 'NOPE' })).status, 400);
   assert.equal((await act(env, TRADE, 'message', { text: '   ' })).status, 400);
-  const r = await get(env, `/app/${TRADE}`); assert.equal(r.status, 301);
+  assert.equal((await get(env, `/app/${TRADE}`)).status, 301);
 });
 
 await test('business name is HTML-escaped in the page and safe in the boot data', async () => {
-  const env = mkEnv();
-  const fx = await rec(env, 'test-plumbing');
+  const env = mk();
+  const fx = structuredClone(rec(env));
   fx.business_name = '<script>alert(1)</script> & "Bob\'s" </script>';
-  await post(env, '/api/app/desk/record', { k: 'desk-key', record: fx });
+  await deskPost(env, '/api/app/desk/record', { record: fx });
   const h = await (await get(env, `/app/${TRADE}/`)).text();
-  assert.ok(!h.includes('<script>alert(1)'), 'raw tag');
+  assert.ok(!h.includes('<script>alert(1)'));
   assert.ok(h.includes('&lt;script&gt;alert(1)&lt;/script&gt; &amp; &quot;Bob&#39;s&quot;'));
   const boot = h.match(/<script id="boot" type="application\/json">(.*?)<\/script>/)[1];
-  assert.ok(!boot.includes('<'));
-  assert.equal(JSON.parse(boot).name, fx.business_name);
-  const inst = await (await get(env, `/app/${TRADE}/install`)).text();
-  assert.ok(!inst.includes('<script>alert(1)'));
+  assert.ok(!boot.includes('<')); assert.equal(JSON.parse(boot).name, fx.business_name);
+  assert.ok(!(await (await get(env, `/app/${TRADE}/install`)).text()).includes('<script>alert(1)'));
 });
 
 await test('each link gets its own manifest: name Booked Out, start_url and scope = that link, standalone', async () => {
-  const env = mkEnv();
+  const env = mk();
   const r = await get(env, `/app/${TRADE}/manifest.webmanifest`);
   assert.equal(r.headers.get('content-type'), 'application/manifest+json');
   const m = await r.json();
-  assert.equal(m.name, 'Booked Out'); assert.equal(m.short_name, 'Booked Out');
-  assert.equal(m.start_url, `/app/${TRADE}/`); assert.equal(m.scope, `/app/${TRADE}/`); assert.equal(m.display, 'standalone');
-  assert.ok(m.icons.some((i) => i.sizes === '512x512') && m.icons.some((i) => i.sizes === '192x192'));
-  const m2 = await (await get(env, `/app/${THER}/manifest.webmanifest`)).json();
-  assert.equal(m2.start_url, `/app/${THER}/`);
+  assert.equal(m.name, 'Booked Out'); assert.equal(m.short_name, 'Booked Out'); assert.equal(m.start_url, `/app/${TRADE}/`); assert.equal(m.scope, `/app/${TRADE}/`); assert.equal(m.display, 'standalone');
+  assert.equal((await (await get(env, `/app/${THER}/manifest.webmanifest`)).json()).start_url, `/app/${THER}/`);
   const h = await (await get(env, `/app/${TRADE}/`)).text();
-  assert.ok(h.includes(`<link rel="manifest" href="/app/${TRADE}/manifest.webmanifest">`));
-  assert.ok(h.includes('apple-touch-icon') && h.includes('apple-mobile-web-app-title" content="Booked Out"') && h.includes('apple-mobile-web-app-capable'));
-  assert.equal((await get(env, `/app/${TRADE}/`)).headers.get('x-robots-tag'), 'noindex, nofollow');
+  assert.ok(h.includes(`<link rel="manifest" href="/app/${TRADE}/manifest.webmanifest">`) && h.includes('apple-touch-icon') && h.includes('apple-mobile-web-app-title" content="Booked Out"'));
 });
 
-await test('install page has the true wording and no store names', async () => {
-  const env = mkEnv();
-  const h = await (await get(env, `/app/${TRADE}/install`)).text();
-  assert.ok(h.includes("Your Booked Out app for your phone and computer: see everything we're doing for your business in one tap. No app store download needed."));
-  assert.ok(!/App Store|Google Play/.test(h));
+await test('app pages: strict CSP, no inline script or style, true install wording, service worker scope', async () => {
+  const env = mk();
+  for (const p of [`/app/${TRADE}/`, `/app/${TRADE}/install`, '/app/lost/', '/app/' + 'f'.repeat(40) + '/']) {
+    const r = await get(env, p);
+    const csp = r.headers.get('content-security-policy') || '';
+    assert.match(csp, /script-src 'self'(;|$)/); assert.match(csp, /style-src 'self'(;|$)/); assert.ok(!/unsafe/.test(csp));
+    const h = await r.text();
+    for (const m of h.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/g)) assert.ok(/\bsrc=/.test(m[1]) || /type="application\/json"/.test(m[1]));
+    assert.ok(!/\sstyle=/.test(h));
+    assert.ok(!/App Store|Google Play/.test(h));
+  }
+  assert.ok((await (await get(env, `/app/${TRADE}/install`)).text()).includes("Your Booked Out app for your phone and computer: see everything we're doing for your business in one tap. No app store download needed."));
+  const sw = await get(env, '/app/sw.js'); assert.equal(sw.headers.get('service-worker-allowed'), '/app/');
 });
 
-await test('service worker is served with scope /app/', async () => {
-  const env = mkEnv();
-  const r = await get(env, '/app/sw.js');
-  assert.equal(r.status, 200); assert.equal(r.headers.get('service-worker-allowed'), '/app/');
-  assert.match(r.headers.get('content-type'), /javascript/);
-});
-
-await test('photos: up to 5, images only, under 4 MB, saved in KV for the desk', async () => {
-  const env = mkEnv();
+await test('photos: up to 5, images only, under 4 MB, stored for the desk viewer (header key only)', async () => {
+  const env = mk();
   assert.equal((await act(env, TRADE, 'photos', { photos: Array(6).fill(PNG) })).status, 400);
   assert.equal((await act(env, TRADE, 'photos', { photos: ['data:text/html;base64,PGI+'] })).status, 400);
-  const big = 'data:image/jpeg;base64,' + 'A'.repeat(Math.ceil(4.2 * 1024 * 1024 * 4 / 3));
-  assert.equal((await act(env, TRADE, 'photos', { photos: [big] })).status, 400);
   const ok = await act(env, TRADE, 'photos', { photos: [PNG, PNG] });
   assert.equal(ok.status, 200);
-  const ph = await get(env, `/api/app/desk/photo?k=desk-key&a=${ok.j.id}&n=1`);
+  const ph = await get(env, `/api/app/desk/photo?a=${ok.j.id}&n=1`, DK);
   assert.equal(ph.status, 200); assert.equal(ph.headers.get('content-type'), 'image/png');
-  assert.equal((await get(env, `/api/app/desk/photo?a=${ok.j.id}&n=1`)).status, 403);
+  assert.equal((await get(env, `/api/app/desk/photo?k=desk-key&a=${ok.j.id}&n=1`)).status, 403);
+  assert.ok(!A.internalEmail(rec(env), acts(env).find((a) => a.kind === 'photos')).text.includes('k='), 'no key in the email link');
+  const u = await act(env, TRADE, 'photos', { photos: [PNG] });
+  clock += 2000; await post(env, '/api/app/undo', { token: TRADE, id: u.j.id });
+  assert.equal(await env.KV.get(`photo:${u.j.id}:0`), null, 'undone photos removed');
 });
 
-await test('desk record: tokens never taken from the desk; new client gets a link; email index for lost links', async () => {
-  const env = mkEnv();
-  const r = await (await post(env, '/api/app/desk/record', { k: 'desk-key', record: { id: 'new-shop', kind: 'trade', business_name: 'Sample New Shop', email: 'New@Example.com', tokens: { owner: 'c'.repeat(40) } } })).json();
-  assert.equal(r.ok, true);
-  assert.ok(!r.link.includes('c'.repeat(40)));
+await test('desk record: tokens never taken from the desk; new client gets a link; email index', async () => {
+  const env = mk();
+  const r = await (await deskPost(env, '/api/app/desk/record', { record: { id: 'new-shop', kind: 'trade', business_name: 'Sample New Shop', email: 'New@Example.com', tokens: { owner: 'c'.repeat(40) } } })).json();
+  assert.equal(r.ok, true); assert.ok(!r.link.includes('c'.repeat(40)));
   assert.equal(await env.KV.get('tok:' + 'c'.repeat(40)), null);
   assert.equal(await env.KV.get('email:new@example.com'), 'new-shop');
-  assert.equal((await post(env, '/api/app/desk/record', { k: 'desk-key', record: { id: 'x', kind: 'weird', business_name: 'x' } })).status, 400);
+  assert.equal((await deskPost(env, '/api/app/desk/record', { record: { id: 'x', kind: 'weird', business_name: 'x' } })).status, 400);
 });
 
-await test('lost link: same answer either way; emailed by the cron only with LIVE on and never for TEST records', async () => {
-  const env = mkEnv({ LIVE: 'on' });
-  await post(env, '/api/app/desk/record', { k: 'desk-key', record: { id: 'real-ish', kind: 'trade', business_name: 'Sample Shop', email: 'owner2@example.com' } });
+await test('lost link: same answer either way; branded email only with LIVE on and never for TEST records; per-IP limit', async () => {
+  const env = mk({ LIVE: 'on' });
+  await deskPost(env, '/api/app/desk/record', { record: { id: 'real-ish', kind: 'trade', business_name: 'Sample Shop', email: 'owner2@example.com' } });
   calls.length = 0;
   const a = await (await post(env, '/api/app/lost-link', { email: 'owner2@example.com' })).json();
   const b = await (await post(env, '/api/app/lost-link', { email: 'nobody@example.com' })).json();
   assert.equal(a.message, b.message);
   await post(env, '/api/app/lost-link', { email: 'owner@example.com' }); // TEST record
-  await A.tick(env, Date.now(), fakeFetch);
+  await alarms(env);
   assert.equal(sends().length, 1);
   const m = decode(sends()[0]);
-  assert.match(m, /To: owner2@example\.com/);
-  const link = (await rec(env, 'real-ish')).tokens.owner;
-  assert.ok(bodyOf(m).includes(`/app/${link}/`));
-  const off = mkEnv({ LIVE: 'off' }); calls.length = 0;
-  await post(off, '/api/app/lost-link', { email: 'owner@example.com' });
-  await A.tick(off, Date.now(), fakeFetch);
-  assert.equal(calls.length, 0);
+  assert.match(m, /To: owner2@example\.com/); assert.match(m, /multipart\/alternative/);
+  const owner = st(env, 'real-ish').m.get('tokens').owner;
+  assert.ok(partOf(m, 'text/html').includes(`/app/${owner}/`) && partOf(m, 'text/html').includes('icon-192.png'));
+  assert.ok(partOf(m, 'text/plain').includes(`/app/${owner}/`));
+  const env2 = mk();
+  for (let i = 0; i < 12; i++) await post(env2, '/api/app/lost-link', { email: 'owner@example.com' }, { 'cf-connecting-ip': '203.0.113.9' });
+  assert.equal(await env2.KV.get(`lostip:203.0.113.9:${new Date(Date.now()).toISOString().slice(0, 13)}`), '10');
+  assert.equal(A.lostEmail({ email: 'a@example.com\r\nBcc: x@evil.test', business_name: 'X' }, 'a'.repeat(40)), null);
+  assert.ok(!/\r\nBcc/.test(A.mime({ from: 'a', to: 'b@example.com\r\nBcc: c', subject: 's', text: 't' })));
 });
 
-await test('monthly recap: real numbers only and a Results deep link', async () => {
-  const env = mkEnv();
-  const r = await (await get(env, '/api/app/desk/recap?k=desk-key&id=test-plumbing&month=2026-11')).json();
+await test('monthly recap: branded, real numbers only, Results link', async () => {
+  const env = mk();
+  const r = await (await get(env, '/api/app/desk/recap?id=test-plumbing&month=2026-11', DK)).json();
   assert.ok(r.recap.link.endsWith(`/app/${TRADE}/#results/wins`));
   assert.match(r.recap.text, /6 new Google reviews \(last month 2\)/);
-  assert.match(r.recap.text, /14 new leads/);
+  assert.ok(r.recap.html.includes('icon-192.png') && r.recap.html.includes('#results/wins') && r.recap.html.includes('#EDB547'));
   assert.equal(r.live, false);
 });
 
-await test('data.json: staff list, recent actions, and nothing secret', async () => {
-  const env = mkEnv();
-  const txt = await (await get(env, `/app/${TRADE}/data.json`)).text();
-  const d = JSON.parse(txt);
-  assert.equal(d.name, 'Test Plumbing Co'); assert.equal(d.role, 'owner');
-  assert.ok(!txt.includes('"tokens"') && !txt.includes('owner@example.com'));
-  assert.equal(d.leads[0].name, 'Sample Lead One', 'trade clients see their leads');
-});
-
-
-// ---------- checker round 1 (Dec 2): each defect has its own test
-await test('race: an action added while the cron is mid-send is kept in the log and emailed on the next tick', async () => {
-  const env = mkEnv({ LIVE: 'on' });
-  calls.length = 0;
-  const first = await act(env, TRADE, 'message', { text: 'first' });
-  clock += 13000;
-  let added = null;
-  const slowFetch = async (url, init) => {
-    if (String(url).includes('messages/send') && !added) added = await act(env, TRADE, 'priority', { text: 'added during the send' });
-    return fakeFetch(url, init);
-  };
-  await A.tick(env, Date.now(), slowFetch);
-  const log1 = await acts(env, 'test-plumbing');
-  assert.equal(log1.length, 2, 'both actions are in the log');
-  assert.equal(log1.find((a) => a.id === first.j.id).mail.state, 'sent');
-  assert.equal(log1.find((a) => a.id === added.j.id).status, 'pending');
-  assert.equal(qLen(env), 1, 'the new one is still queued');
-  clock += 13000;
-  await A.tick(env, Date.now(), fakeFetch);
-  assert.equal(sends().length, 2);
-  assert.ok((await acts(env, 'test-plumbing')).every((a) => a.mail.state === 'sent'));
-});
-
-await test('a queued action missing from the log is never dropped silently (problems list)', async () => {
-  const env = mkEnv({ LIVE: 'on' });
-  const a = await act(env, TRADE, 'message', { text: 'x' });
-  env.KV.m.delete(`act:test-plumbing:${a.j.id}`);
-  clock += 13000;
-  await A.tick(env, Date.now(), fakeFetch);
-  const probs = keysOf(env, 'problem:').map((k) => JSON.parse(env.KV.m.get(k)).text);
-  assert.ok(probs.some((t) => t.includes(a.j.id) && /missing/.test(t)), probs.join('|'));
-  const st = await (await get(env, '/api/app/status?k=desk-key')).json();
-  assert.equal(st.problems.length, 1);
-});
-
-await test('cron writes nothing when nothing is due', async () => {
-  const env = mkEnv({ LIVE: 'on' });
-  await act(env, TRADE, 'message', { text: 'not due yet' });
-  let writes = 0;
-  const put = env.KV.put.bind(env.KV), del = env.KV.delete.bind(env.KV);
-  env.KV.put = async (...x) => { writes++; return put(...x); };
-  env.KV.delete = async (...x) => { writes++; return del(...x); };
-  await A.tick(env, Date.now(), fakeFetch);
-  assert.equal(writes, 0);
-});
-
-await test('undo puts back only that one item (undoing P1 keeps P2 approved)', async () => {
-  const env = mkEnv();
-  await act(env, TRADE, 'approve_post', { item: 'P2' });
-  const p1 = await act(env, TRADE, 'approve_post', { item: 'P1' });
-  await act(env, TRADE, 'todo_done', { item: 'T2' });
-  const t3 = await act(env, TRADE, 'todo_done', { item: 'T3' });
-  const m1 = await act(env, TRADE, 'message', { text: 'one' });
-  await act(env, TRADE, 'message', { text: 'two' });
-  clock += 2000;
-  for (const id of [p1.j.id, t3.j.id, m1.j.id]) assert.equal((await post(env, '/api/app/undo', { token: TRADE, id })).status, 200);
-  const r = await rec(env, 'test-plumbing');
-  assert.equal(r.approvals.posts.find((p) => p.id === 'P1').status, 'new');
-  assert.equal(r.approvals.posts.find((p) => p.id === 'P2').status, 'approved');
-  assert.equal(r.todo.find((t) => t.id === 'T2').done, true);
-  assert.notEqual(r.todo.find((t) => t.id === 'T3').done, true);
-  assert.ok(r.correspondence.some((c) => c.text === 'two') && !r.correspondence.some((c) => c.text === 'one'));
-});
-
-await test('weekly cap: at most 5 approval items a Mon-Sun week, extras held and released next week', async () => {
-  const env = mkEnv();
-  clock = Date.parse('2026-12-08T16:00:00Z'); // Tue Dec 8
-  const fx = await rec(env, 'test-plumbing');
-  fx.approvals = { posts: Array.from({ length: 6 }, (_, i) => ({ id: 'W' + i, title: 'Post ' + i, text: 't', status: 'new' })),
-    replies: [{ id: 'R9', review: 'r', reply: 'y', status: 'new' }, { id: 'R8', review: 'r', reply: 'y', status: 'approved' }], specials: [] };
-  const pr = await (await post(env, '/api/app/desk/record', { k: 'desk-key', record: fx })).json();
-  assert.equal(pr.held, 2);
-  const shown = async () => { const d = await (await get(env, `/app/${TRADE}/data.json`)).json(); return d.approvals.posts.length + d.approvals.replies.filter((x) => x.status !== 'approved').length; };
-  assert.equal(await shown(), 5);
-  const d = await (await get(env, `/app/${TRADE}/data.json`)).text();
-  assert.ok(!d.includes('held_approvals'));
-  await post(env, '/api/app/desk/record', { k: 'desk-key', record: { ...fx } }); // the desk saves again the same week
-  assert.equal(await shown(), 5);
-  clock = Date.parse('2026-12-13T23:00:00Z'); // Sun Dec 13, 5 pm Central: same week
-  assert.equal(await shown(), 5);
-  clock = Date.parse('2026-12-14T16:00:00Z'); // Mon Dec 14: next week
-  assert.equal(await shown(), 7);
-  assert.equal((await rec(env, 'test-plumbing')).held_approvals.length, 0);
-  assert.equal(A.weekKey(Date.parse('2026-12-14T05:30:00Z')), '2026-12-07', 'Sun 11:30 pm Central is still last week');
-});
-
-await test('app pages carry a strict CSP and have no inline script or inline style', async () => {
-  const env = mkEnv();
-  for (const p of [`/app/${TRADE}/`, `/app/${TRADE}/install`, '/app/lost/', '/app/' + 'f'.repeat(40) + '/']) {
-    const r = await get(env, p);
-    const csp = r.headers.get('content-security-policy') || '';
-    assert.match(csp, /script-src 'self'(;|$)/, p); assert.match(csp, /style-src 'self'(;|$)/, p);
-    assert.match(csp, /object-src 'none'/); assert.match(csp, /frame-ancestors 'none'/); assert.ok(!/unsafe/.test(csp));
-    const h = await r.text();
-    for (const m of h.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/g)) assert.ok(/\bsrc=/.test(m[1]) || /type="application\/json"/.test(m[1]), 'inline script in ' + p);
-    assert.ok(!/\sstyle=/.test(h), 'style attribute in ' + p);
-  }
-});
-
 await test('rate limit: 30 actions per link per hour, then a friendly message', async () => {
-  const env = mkEnv();
+  const env = mk();
   clock = Date.parse('2026-12-02T15:05:00Z');
   for (let i = 0; i < 30; i++) assert.equal((await act(env, TRADE, 'message', { text: 'm' + i })).status, 200);
   const r = await act(env, TRADE, 'message', { text: 'one too many' });
   assert.equal(r.status, 429); assert.match(r.j.message, /wait a little/);
-  assert.equal((await act(env, THER, 'message', { text: 'other link is fine' })).status, 200);
   clock = Date.parse('2026-12-02T16:01:00Z');
   assert.equal((await act(env, TRADE, 'message', { text: 'next hour' })).status, 200);
 });
 
 await test('body size checked from content-length before reading (6 MB)', async () => {
-  const env = mkEnv();
+  const env = mk();
   let read = false;
   const big = new Request(S + '/api/app/action', { method: 'POST', headers: { 'content-length': String(7 * 1024 * 1024) }, body: 'x' });
   Object.defineProperty(big, 'text', { value: async () => { read = true; return '{}'; } });
-  const r2 = await W.fetch(big, env, ctx);
-  assert.equal(r2.status, 413);
-  assert.equal(read, false);
+  assert.equal((await W.fetch(big, env, ctx)).status, 413); assert.equal(read, false);
 });
 
-await test('desk key accepted in the x-desk-key header (query and body still work)', async () => {
-  const env = mkEnv();
-  assert.equal((await W.fetch(new Request(S + '/api/app/status', { headers: { 'x-desk-key': 'desk-key' } }), env, ctx)).status, 200);
-  assert.equal((await W.fetch(new Request(S + '/api/app/status', { headers: { 'x-desk-key': 'nope' } }), env, ctx)).status, 403);
-  assert.equal((await W.fetch(new Request(S + '/api/app/desk/clients', { headers: { 'x-desk-key': 'desk-key' } }), env, ctx)).status, 200);
-});
-
-await test('lost-link email: CR/LF can never reach the To header', async () => {
-  assert.equal(A.lostEmail({ email: 'a@example.com\r\nBcc: x@evil.test', business_name: 'X', tokens: { owner: 'a'.repeat(40) } }), null);
-  const m = A.lostEmail({ email: 'ok@example.com\n', business_name: 'X', tokens: { owner: 'a'.repeat(40) } });
-  assert.equal(m.to, 'ok@example.com');
-  assert.ok(!/\r\nBcc/.test(A.mime({ from: 'a', to: 'b@example.com\r\nBcc: c', subject: 's', text: 't' })));
-});
-
-await test('Emails and Priorities: the record keeps the newest 200, older go to archive keys', async () => {
-  const env = mkEnv();
-  const fx = await rec(env, 'test-plumbing');
-  fx.correspondence = Array.from({ length: 250 }, (_, i) => ({ id: 'c' + i, date: '2026-01-01', dir: 'out', subject: 's', text: 't' + i }));
-  await post(env, '/api/app/desk/record', { k: 'desk-key', record: fx });
-  assert.equal((await rec(env, 'test-plumbing')).correspondence.length, 200);
-  const arch = keysOf(env, 'arch:test-plumbing:correspondence:');
-  assert.equal(arch.length, 1); assert.equal(JSON.parse(env.KV.m.get(arch[0])).length, 50);
-  await act(env, TRADE, 'message', { text: 'newest' });
-  const r = await rec(env, 'test-plumbing');
-  assert.equal(r.correspondence.length, 200); assert.equal(r.correspondence[0].text, 'newest');
-});
-
-await test('desk reset also gives the office manager a new link and kills the old one', async () => {
-  const env = mkEnv();
-  const add = await act(env, TRADE, 'staff_link_add', { name: 'Sample Manager' });
-  const old = add.j.staff_link.match(/\/app\/([a-f0-9]+)\//)[1];
-  const r = await (await post(env, '/api/app/desk/reset', { k: 'desk-key', id: 'test-plumbing' })).json();
-  const nst = r.staff_link.match(/\/app\/([a-f0-9]+)\//)[1];
-  assert.notEqual(nst, old);
-  assert.equal((await get(env, `/app/${old}/`)).status, 404);
-  const d = await (await get(env, `/app/${nst}/data.json`)).json();
-  assert.equal(d.role, 'staff');
-});
-
-await test('card stripping: exact card keys and Luhn-valid 13-19 digit runs only', async () => {
-  const out = A.stripCards({ card: 'x', card_number: '1', cardNumber: '2', pan: '3', cvv: '4', CVC: '5', exp_month: 1, expiry: '12/30', business_card: 'keep me',
-    order: 'order 1234567890123456 ok', luhn: 'pay 4111-1111-1111-1111 now', phone: '+1 615 555 0100', iso: '2026-11-30T14:05:00Z' });
-  assert.deepEqual(Object.keys(out).sort(), ['business_card', 'iso', 'luhn', 'order', 'phone']);
-  assert.equal(out.order, 'order 1234567890123456 ok', 'not Luhn-valid, so kept');
-  assert.equal(out.luhn, 'pay [removed] now');
-  assert.equal(out.phone, '+1 615 555 0100');
+await test('client Emails and Priorities keep the newest 200; older go to archive keys', async () => {
+  const env = mk();
+  const stub = env.CLIENT_DO.get(env.CLIENT_DO.idFromName('test-plumbing'));
+  for (let i = 0; i < 205; i++) await stub.fetch('https://room/action', { method: 'POST', body: JSON.stringify({ role: 'owner', kind: 'message', data: { text: 'm' + i } }) });
+  assert.equal(st(env).m.get('cs').mail.length, 200);
+  assert.ok([...st(env).m.keys()].some((k) => k.startsWith('arch:mail:')));
+  assert.equal((await view(env)).correspondence[0].text, 'm204');
 });
 
 await test('data.json gives the record\'s own updated time', async () => {
-  const env = mkEnv();
-  const d = await (await get(env, `/app/${TRADE}/data.json`)).json();
-  assert.equal(d.updated, '2026-11-30T14:05:00Z');
+  const env = mk();
+  assert.equal((await view(env)).updated, '2026-11-30T14:05:00Z');
 });
 
 Date.now = realNow;

@@ -99,47 +99,62 @@ One installable web app on our site, one private link per client (`getbookedouts
 The app's look and code are static files on Pages (`sites/getbookedoutsolutions.com/assets/clientapp/`); the worker serves
 the per-client page, manifest, data, service worker and the API. NOT deployed yet.
 
-- Worker name: `bookedout-clientapp`. Script: `workers/bookedout-clientapp.js` (one ES module, no build step). Compatibility date 2026-11-01 or later.
-- KV binding: `KV` = a NEW namespace `bookedout-clientapp-kv` (create it first; it is not shared with the other workers).
-- Cron trigger: `* * * * *` (every minute). The cron is the only thing that sends email: each app action waits 10 s for Undo,
-  then the next tick emails rickey@getbookedoutsolutions.com with subject `CLIENT - REPLY NOW: <business name> - <action>`
-  (make a Gmail filter on that subject prefix -> label `CLIENT - REPLY NOW`). A failed send stays queued, is tried every minute,
-  and is listed under `problems` in the status endpoint.
-- Storage: every action is its own key (`act:<client id>:<action id>`) and every queued email is its own key
-  (`q:<due ms>:<client id>:<action id>`), listed with KV list(); the cron never rewrites a shared list and writes nothing when
-  nothing is due. A queued action that is missing from the log goes on the problems list (`problem:<time>` keys, 30 days).
-  The record keeps the newest 200 Emails and Priorities; older rows go to `arch:<client id>:<field>:<time>`.
-- Weekly approval cap: at most 5 new approval items (posts + review replies + specials) shown per Mon-Sun week (Central).
-  A desk save over the cap keeps the extras in `held_approvals` (never shown to the client); they come out the next week.
-- Limits: 30 app actions per link per hour (friendly message after that); action body 6 MB max (checked from content-length).
+- Worker name: `bookedout-clientapp`. Script: `workers/bookedout-clientapp.js` (one ES module, no build step). Compatibility date 2026-11-01 or later. Workers Paid plan.
+- Durable Object (one per client, holds all client state, the action log, the email queue and the alarm that sends):
+  - class `ClientRoom`, binding `CLIENT_DO`, SQLite storage backend (values up to 2 MB).
+  - first migration: tag `v1`, `new_sqlite_classes = ["ClientRoom"]`. In wrangler terms:
+    `[[durable_objects.bindings]] name = "CLIENT_DO"  class_name = "ClientRoom"` and
+    `[[migrations]] tag = "v1"  new_sqlite_classes = ["ClientRoom"]`.
+  - Why: a Durable Object runs one request at a time and every change is made in memory then saved with no other await in
+    between, so owner + office manager + desk taps at the same moment never undo each other. Undo marks "undone" before
+    anything else; the send step claims "sending" before calling Gmail; so an undone action never sends and nothing sends twice.
+- KV binding: `KV` = a NEW namespace `bookedout-clientapp-kv`. Used only for link token -> client id (`tok:`), email -> client
+  id (`email:`), the client list (`clients`), rate-limit counters (`rl:`, `lostrate:`, `lostip:`) and client photos (`photo:`,
+  too big for Durable Object values; 180 days).
+- Sending: each action waits 10 s for Undo, then the client's Durable Object alarm (set for that due time) emails
+  rickey@getbookedoutsolutions.com with subject `CLIENT - REPLY NOW: <business name> - <action>` (make a Gmail filter on that
+  prefix -> label `CLIENT - REPLY NOW`). A failed send retries after 1, 2, 5, 10, 30, 60, 60... minutes and stops after 10
+  tries; each failing action has exactly one entry on the problems list (status endpoint).
+- Cron trigger (backup only, the alarms do the work): `*/5 * * * *`. It asks each client's room to send anything overdue.
+- Desk content and client state are kept apart: a desk save (`desk/record`) never resets what the client already did (approved,
+  asked for a change, to-do done, add-on interest, lead won/lost, their messages and priorities, vacation). To reset one item on
+  purpose, send that item with `"force": true`.
+- Weekly approval cap: at most 5 new posts + specials shown per Mon-Sun week (Central); the rest are scheduled for following
+  weeks and appear on their own (no write needed). Google review replies are never held (CLIENT WORK RULES 4b).
+- Limits: 30 app actions per link per hour; action body 6 MB max (checked from content-length); lost-link 3 per email per day
+  and 10 per IP per hour.
 - App pages send a strict Content-Security-Policy (no inline script or style; only our own files; post pictures may be https).
-- Plain variable: `LIVE` = `off` (default). While off nothing is sent at all (actions are marked `would_send`). Turn on only at GO LIVE.
+- Client-facing emails (branded: navy header with the logo, gold accent, one button to the exact screen, plain-text part):
+  - lost-link email: sent right away when the client asks for it. This is a client-requested exception to the 8 am - 6 pm
+    business-hours rule (it answers their own request seconds earlier).
+  - office manager link: emailed to the manager when the owner gives an email (after the 10 s Undo window).
+  - monthly recap: built by `desk/recap`; sending is the desk's job.
+  All of them go out only with LIVE on, and never for `test:true` records.
+- Plain variable: `LIVE` = `off` (default). While off nothing is sent at all (marked `would_send`). Turn on only at GO LIVE.
 - Secrets (dashboard only, never in this repo):
-  - `STATUS_KEY` (long random string; every desk endpoint and the status endpoint answer 403 without it)
+  - `STATUS_KEY` (long random string; the desk sends it in the `x-desk-key` header; nothing else is accepted)
   - `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`, `GMAIL_REFRESH_TOKEN` (the same gmail.send OAuth client as bookedout-freereport)
 - Front door: `_worker.js` already passes `/app`, `/app/*` and `/api/app*` to `https://bookedout-clientapp.rickey-38a.workers.dev`
-  (noindex, no-referrer). `_routes.json` includes `/app` and `/app/*` (`/api/*` was already there). Optional zone Worker routes
-  as a second path: `getbookedoutsolutions.com/app*` and `getbookedoutsolutions.com/api/app*` -> bookedout-clientapp.
+  (noindex, no-referrer). `_routes.json` includes `/app` and `/app/*` (`/api/*` was already there).
 - Check after deploy: `GET /api/app/ping` returns `{"ok":true,"live":false}`.
 
-Desk endpoints (all need the desk key = STATUS_KEY: header `x-desk-key` preferred; `k` in the JSON body or query still works):
-- `POST /api/app/desk/record {k, record}` upsert one client (`id`, `kind` trade|therapy|own, `business_name`, `email`, and any of
+Desk endpoints (header `x-desk-key: <STATUS_KEY>` on every call):
+- `POST /api/app/desk/record {record}` upsert one client (`id`, `kind` trade|therapy|own, `business_name`, `email`, and any of
   wins, since, visits, feed, leads, reports, coming, approvals{posts,replies,specials}, special_options, correspondence, priorities,
-  business, todo, paperwork, billing, addons, help). Returns the client's private link and install link. Tokens are never taken
-  from the desk. Card fields are stripped; for therapy clients lead names, contact, notes and call details are stripped on save.
-  See `workers/clientapp-fixtures.json` for the shape (FAKE data).
-- `POST /api/app/desk/reply {k, id, action, text, status?}` reply to an action (adds to the client's Emails, clears it from the
+  business, todo, paperwork, billing, addons, help). Returns the private link, install link and how many items are `held` for
+  later weeks. Tokens are never taken from the desk. Card fields are stripped; therapy lead names, contact, notes and call
+  details are stripped on save. See `workers/clientapp-fixtures.json` (FAKE data).
+- `POST /api/app/desk/reply {id, action, text, status?}` reply to an action (adds to the client's Emails, clears it from the
   1-business-day list; `status` received|planned|done moves Priorities, marks My Business "Updated everywhere", etc.).
-- `POST /api/app/desk/reset {k, id}` new private link (and a new office manager link if one is on); the old ones stop working at once.
-- `GET /api/app/desk/actions?k=&id=` activity log; `GET /api/app/desk/photo?k=&a=<action id>&n=0..4` one photo;
-  `GET /api/app/desk/recap?k=&id=&month=YYYY-MM` monthly recap text + Results link (sending it is the desk's job, LIVE gated);
-  `GET /api/app/desk/clients?k=`.
-- `GET /api/app/status?k=` daily backup check for Rickey's app: `waiting` (no reply after 1 business day, Mon to Fri Central),
+- `POST /api/app/desk/reset {id}` new private link and a new office manager link (if one is on); the old ones stop at once.
+- `GET /api/app/desk/actions?id=` activity log; `GET /api/app/desk/photo?a=<action id>&n=0..4` one photo;
+  `GET /api/app/desk/recap?id=&month=YYYY-MM` recap (text + branded HTML + Results link); `GET /api/app/desk/clients`.
+- `GET /api/app/status` daily backup check for Rickey's app: `waiting` (no reply after 1 business day, Mon to Fri Central),
   `low_ratings` (3 stars or less, `flag:true`), `problems`, `queue`.
 
-Client-facing email (only the lost-link email today) goes out only with LIVE on and never for `test:true` records.
 Phone notifications (web push) are a TODO stub in the service worker; email is the alert for now.
 
-Tests (no network): `node workers/test-clientapp.mjs`, `node workers/test-pages-frontdoor.mjs`, and the headless UI test
+Tests (no network; KV and Durable Objects are emulated in memory by `workers/clientapp-devserver.mjs`):
+`node workers/test-clientapp.mjs`, `node workers/test-pages-frontdoor.mjs`, and the headless UI test
 `node workers/test-clientapp-ui.mjs` (Playwright + Chromium already installed; screenshots go to `../clientapp-shots/`).
 Local preview with fake data: `node workers/clientapp-devserver.mjs` then open the printed links.

@@ -60,12 +60,12 @@ a{color:var(--link)}
 .body{display:flex;flex-direction:column;gap:.75rem}
 .cols{display:flex;flex-direction:column;gap:.75rem}
 .foot{font-size:var(--fs);color:var(--muted);text-align:center;padding:.5rem 0 .25rem}
-.foot a{color:var(--link);display:inline-flex;align-items:center;min-height:48px;overflow-wrap:anywhere}
+.foot a{color:var(--link);display:inline-block;padding:.75rem 0;min-height:48px;overflow-wrap:normal;word-break:normal}
 
 /* bottom bar (phones) */
-.tabs{position:fixed;left:0;right:0;bottom:0;z-index:20;background:var(--bar);display:flex;justify-content:space-around;padding:.25rem .25rem calc(.25rem + env(safe-area-inset-bottom));box-shadow:0 -6px 20px rgba(4,8,21,.25)}
+.tabs{position:fixed;left:0;right:0;bottom:0;z-index:20;background:var(--bar);display:flex;justify-content:space-around;padding:.25rem 0 calc(.25rem + env(safe-area-inset-bottom));box-shadow:0 -6px 20px rgba(4,8,21,.25)}
 .tab{position:relative;flex:1;min-height:3.5rem;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.125rem;color:var(--barmuted);text-decoration:none;font-weight:600;border-radius:.75rem;padding:.25rem 0;min-width:0}
-.tab .tl{font-size:clamp(16px,1rem,4.1vw);line-height:1.2;white-space:nowrap}
+.tab .tl{font-size:17px;font-size:max(17px,min(1.0625rem,4.35vw));line-height:1.2;white-space:nowrap;font-weight:600}
 .tabs.tight .tl{letter-spacing:-.03em}
 .tab svg{width:1.5rem;height:1.5rem}
 .tab[aria-current="page"]{color:var(--gold)}
@@ -203,7 +203,7 @@ svg.ic,svg.chev{width:1.25em;height:1.25em;flex:none;vertical-align:-.2em}
 .stat.h .st{display:flex;flex-direction:column;gap:.125rem;min-width:0}
 .top .upd .biz{display:inline;font-size:inherit;color:inherit}
 .grid2 > *,.list > li,.cols > *{min-width:0}
-.side .foot{overflow-wrap:anywhere}
+.side .foot{overflow-wrap:normal}
 
 .plain{text-decoration:none;color:inherit}
 .plainset{border:0;padding:0;margin:0}
@@ -215,3 +215,14 @@ textarea.short{min-height:4.5rem}
 .tipcard p{font-weight:600}
 .lead .btns.two{flex-wrap:wrap}
 .lead .btns.two > *{min-width:7rem}
+
+.banner.tip{padding:.125rem .25rem .125rem .875rem;gap:.25rem}
+.banner.tip a.t{display:flex;align-items:center;min-height:max(48px,3rem);font-weight:600}
+.banner.tip .how{margin-left:.375rem;color:var(--link);text-decoration:underline;font-weight:700}
+.row.latest{border-left:.375rem solid var(--gold)}
+.tabs.tight .tl{letter-spacing:-.02em}
+.stat.h{display:grid;grid-template-columns:auto 1fr;column-gap:.875rem;row-gap:.125rem;align-items:center}
+.stat.h .st{display:contents}
+.stat.h .big{min-width:0;text-align:left}
+.stat.h .lbl{grid-column:2}
+.stat.h .chg,.stat.h .muted{grid-column:1 / -1}

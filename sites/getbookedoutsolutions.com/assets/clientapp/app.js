@@ -30,6 +30,7 @@
   function daysTo(s) { var d = pd(s); if (!d) return null; var a = new Date(); a.setHours(12, 0, 0, 0); var b = new Date(d); b.setHours(12, 0, 0, 0); return Math.round((b - a) / 864e5); }
   function arr(x) { return Array.isArray(x) ? x : []; }
   function plural(n, one, many) { return n === 1 ? one : many; }
+  function phoneFmt(p) { var d = String(p || '').replace(/\D/g, ''); if (d.length === 11 && d[0] === '1') d = d.slice(1); return d.length === 10 ? '(' + d.slice(0, 3) + ') ' + d.slice(3, 6) + '-' + d.slice(6) : String(p || ''); }
   function safeUrl(u) { return /^https:\/\//.test(String(u || '')) ? String(u) : ''; }
   function isTherapy() { return D.kind === 'therapy'; }
   function isTrade() { return !isTherapy(); }
@@ -85,7 +86,7 @@
     $('#loading').hidden = true;
     $('#app').hidden = false;
     window.addEventListener('hashchange', function () { hold = false; render(); });
-    window.addEventListener('resize', function () { paginate(); });
+    window.addEventListener('resize', function () { tightTabs(); });
     document.addEventListener('click', onClick);
     document.addEventListener('submit', onSubmit);
     render();
@@ -143,7 +144,6 @@
     if (key === 'messages/mail') ls('mailseen', newestMail());
     $$('[data-pct]').forEach(function (x) { x.style.width = int(x.getAttribute('data-pct'), 0, 100) + '%'; });
     window.scrollTo(0, 0);
-    paginate();
     tightTabs();
     if (s.after) s.after();
   }
@@ -159,7 +159,7 @@
     return '<header class="top">' + lead + '<div class="ttl"><h1>' + e(key === 'home' ? D.name : s.title) + '</h1>' +
       '<p class="upd' + (offline ? ' off' : '') + '">' + (key === 'home' ? '<span class="brand">Booked Out</span> · ' : '<span class="biz">' + e(D.name) + '</span> · ') + e(updatedText()) + '</p></div></header>';
   }
-  function foot() { return '<footer class="foot"><a href="mailto:rickey@getbookedoutsolutions.com" aria-label="Questions? Email rickey@getbookedoutsolutions.com">rickey@getbookedoutsolutions.com</a></footer>'; }
+  function foot() { return '<footer class="foot"><a href="mailto:rickey@getbookedoutsolutions.com" aria-label="Questions? Email rickey@getbookedoutsolutions.com">rickey@<wbr>getbookedoutsolutions.com</a></footer>'; }
   function navItems() {
     var c = counts();
     var items = [['home', 'Home', 'home', 0]];
@@ -190,21 +190,32 @@
     return '<a class="row" href="' + e(go) + '">' + (icon ? ic(icon) : '') + '<span class="t">' + e(title) + (sub ? '<small>' + e(sub) + '</small>' : '') + '</span>' + badge(n) + ic('chev', 'chev') + '</a>';
   }
   function hub(rows) { return '<div class="list grid2">' + rows.filter(Boolean).join('') + '</div>'; }
-  function paged(items, label) {
+  // Every item is on the screen (no Next/Older pages); a long screen simply scrolls.
+  function paged(items) {
     if (!items.length) return '';
-    return '<ul class="list grid2" data-pages="' + e(label || 'Newer|Older') + '">' + items.map(function (x) { return '<li>' + x + '</li>'; }).join('') + '</ul><div class="pager" hidden></div>';
+    return '<ul class="list grid2">' + items.map(function (x) { return '<li>' + x + '</li>'; }).join('') + '</ul>';
   }
   function chg(now, prev) {
     if (!isNum(now) || !isNum(prev)) return '';
     var d = now - prev;
-    if (d === 0) return '<span class="chg same">Same as last month</span>';
-    return '<span class="chg ' + (d > 0 ? 'up' : 'down') + '">' + ic(d > 0 ? 'up' : 'down') + ' ' + (d > 0 ? 'Up ' : 'Down ') + num(Math.abs(d)) + ' from last month</span>';
+    return '<span class="chg ' + (d > 0 ? 'up' : d < 0 ? 'down' : 'same') + '">' + (d ? ic(d > 0 ? 'up' : 'down') + ' ' + (d > 0 ? 'Up ' : 'Down ') + num(Math.abs(d)) + ' · ' : 'Same · ') + 'last month ' + num(prev) + '</span>';
   }
+  // A concrete "what this means" line from the numbers (or the desk's own line when the record has one).
+  var SAY = {
+    reviews: ['more Google reviews than last month. Reviews help you show up higher on Google.', 'fewer new reviews than last month. A quick ask after each job helps.', 'The same number of new reviews as last month.'],
+    leads: ['more people asked you for a job than last month.', 'fewer people asked for a job than last month. We\'re watching it.', 'The same number of job requests as last month.'],
+    inquiries: ['more people reached out to your practice than last month.', 'fewer people reached out than last month. We\'re watching it.', 'The same number of people reached out as last month.'],
+    bookings: ['more booked jobs than last month.', 'fewer booked jobs than last month.', 'The same number of booked jobs as last month.'],
+    website: ['more visits to your website than last month.', 'fewer website visits than last month.', 'The same number of website visits as last month.'],
+    google_views: ['more people saw your Google profile than last month.', 'fewer people saw your Google profile than last month.', 'The same number of people saw your Google profile as last month.'],
+    directory_views: ['more people saw you on online directories than last month.', 'fewer directory views than last month.', 'The same number of directory views as last month.']
+  };
   function meaning(k, now, prev, w) {
     if (w && w.meaning && w.meaning[k]) return String(w.meaning[k]);
     if (!isNum(now) || !isNum(prev)) return '';
-    var name = { reviews: 'new reviews', leads: isTrade() ? 'new leads' : 'new inquiries', bookings: 'bookings' }[k] || k;
-    return now > prev ? 'More ' + name + ' than last month.' : now < prev ? 'Fewer ' + name + ' than last month.' : 'The same number of ' + name + ' as last month.';
+    var key = k === 'leads' && isTherapy() ? 'inquiries' : k, t = SAY[key]; if (!t) return '';
+    var d = now - prev;
+    return d === 0 ? t[2] : num(Math.abs(d)) + ' ' + t[d > 0 ? 0 : 1];
   }
   function noIdentity() { return isTherapy() ? '<p class="note">Please don\'t include your clients\' names or health details.</p>' : ''; }
 
@@ -213,7 +224,7 @@
     var b = '', c = counts();
     var standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
     if (!standalone && showTip) {
-      b += '<div class="card tipcard sect" id="tip"><p>' + e(TIP) + '</p><div class="btns two"><a class="btn ghost" href="' + BASE + 'install">Show me how</a><button class="btn ghost" type="button" data-notip>No thanks</button></div></div>';
+      b += '<div class="banner tip" id="tip"><a class="t plain" href="' + BASE + 'install" aria-label="' + e(TIP) + ' How">Booked Out on your phone, no app store needed. <span class="how">How</span></a><button class="x" type="button" data-notip aria-label="No thanks">&times;</button></div>';
     }
     if (D.vacation) b += '<div class="banner">Vacation mode is on. Posts and promotions are paused.</div>';
     var bill = D.billing;
@@ -239,7 +250,7 @@
     if (isTherapy() && D.inquiries) t.push(['#results/leads', 'Inquiries', 'phone', 0]);
     t.push(['#messages/new', 'Message us', 'msg', 0]);
     t.push(['#more/business', 'My Business', 'shop', 0]);
-    t.push(['#more/photos', 'Send photos', 'cam', 0]);
+    t.push(['#more/photos', isTherapy() ? 'Office photos' : 'Send photos', 'cam', 0]);
     if (hasResults()) t.push(['#results', 'Results', 'chart', 0]);
     if (c.todo) t.push(['#more/todo', 'Your to-do', 'list', c.todo]);
     if (arr(D.reports).length) t.push(['#results/reports', 'Reports', 'doc', 0]);
@@ -254,7 +265,7 @@
   // The tip counts as seen only when it really stayed on screen; otherwise it tries again next visit.
   function fitHome() {
     var tall = function () { return document.documentElement.scrollHeight > window.innerHeight * 1.25; };
-    ['#tip', '.banner.gold'].forEach(function (sel) { var x = $(sel); if (x && tall()) x.remove(); });
+    ['.banner.gold', '#tip'].forEach(function (sel) { var x = $(sel); if (x && tall()) x.remove(); });
     if ($('#tip')) ls('tipseen', '1');
   }
 
@@ -270,32 +281,34 @@
   function approveScreen(kind, id, title) {
     var ap = D.approvals || {};
     var list = arr(kind === 'post' ? ap.posts : ap.replies);
-    var todo = pend(list);
-    var it = id ? list.filter(function (x) { return String(x.id) === id; })[0] : todo[0];
-    if (!it) return { title: title, back: '#approve', body: '<div class="card allset">' + ic('check') + '<div><b>Nothing to approve right now</b><p class="muted">We\'ll show new ones here.</p></div></div>' };
-    var idx = todo.indexOf(it), of = todo.length > 1 && idx >= 0 ? (idx + 1) + ' of ' + todo.length : '';
-    var body = '<article class="card post sect">';
-    if (kind === 'post') {
-      body += '<p class="meta">' + (it.date ? 'Goes out ' + e(day(it.date)) : '') + (of ? ' · ' + of : '') + '</p>' + (it.title ? '<h2>' + e(it.title) + '</h2>' : '');
-      if (safeUrl(it.video_url)) body += '<video src="' + e(it.video_url) + '" controls playsinline preload="metadata"></video>';
-      else if (safeUrl(it.image_url)) body += '<img src="' + e(it.image_url) + '" alt="The picture for this post">';
-      body += '<p>' + e(it.text) + '</p>';
-    } else {
-      var stars = int(it.stars, 0, 5);
-      body += '<p class="meta">' + (of ? of + ' · ' : '') + 'Google review' + (it.reviewer ? ' from ' + e(it.reviewer) : '') + '</p>';
-      if (stars) body += '<p class="stars" aria-label="' + stars + ' ' + plural(stars, 'star', 'stars') + '">' + new Array(stars + 1).join('★') + '</p>';
-      body += '<p class="quote">' + e(it.review) + '</p><h3>Our reply</h3><p>' + e(it.reply) + '</p>';
-    }
-    body += '</article>';
+    var todo = pend(list), done = list.filter(function (x) { return todo.indexOf(x) < 0; });
+    if (id) { var f = list.filter(function (x) { return String(x.id) === id; })[0]; if (f) { todo = [f].concat(todo.filter(function (x) { return x !== f; })); done = done.filter(function (x) { return x !== f; }); } }
+    if (!list.length) return { title: title, back: '#approve', body: '<div class="card allset">' + ic('check') + '<div><b>Nothing to approve right now</b><p class="muted">We\'ll show new ones here.</p></div></div>' };
     var k = kind === 'post' ? 'post' : 'reply';
-    if (it.status === 'approved') body += '<p class="chip done">Approved</p>';
-    else if (it.status === 'change') body += '<p class="chip">Change asked for. We\'re on it.</p>';
-    else body += actionBtns('approve_' + k, 'change_' + k, it.id);
-    return { title: title, back: '#approve', body: body };
+    var cards = todo.concat(done).map(function (it, i) {
+      var body = '<article class="card post sect">';
+      if (kind === 'post') {
+        body += '<p class="meta">' + (it.date ? 'Goes out ' + e(day(it.date)) : 'Post') + '</p>' + (it.title ? '<h2>' + e(it.title) + '</h2>' : '');
+        if (safeUrl(it.video_url)) body += '<video src="' + e(it.video_url) + '" controls playsinline preload="metadata"></video>';
+        else if (safeUrl(it.image_url)) body += '<img src="' + e(it.image_url) + '" alt="The picture for this post">';
+        body += '<p>' + e(it.text) + '</p>';
+      } else {
+        var stars = int(it.stars, 0, 5);
+        body += '<p class="meta">Google review' + (it.reviewer ? ' from ' + e(it.reviewer) : '') + '</p>';
+        if (stars) body += '<p class="stars" aria-label="' + stars + ' ' + plural(stars, 'star', 'stars') + '">' + new Array(stars + 1).join('★') + '</p>';
+        body += '<p class="quote">' + e(it.review) + '</p><h3>Our reply</h3><p>' + e(it.reply) + '</p>';
+      }
+      if (it.status === 'approved') body += '<p class="chip done">Approved</p>';
+      else if (it.status === 'change') body += '<p class="chip">Change asked for. We\'re on it.</p>';
+      else body += actionBtns('approve_' + k, 'change_' + k, it.id, i === 0);
+      return body + '</article>';
+    });
+    var head = todo.length ? '<p class="note">' + todo.length + ' waiting for you' + (todo.length > 1 ? '. Scroll to see them all.' : '.') + '</p>' : '';
+    return { title: title, back: '#approve', body: head + '<div class="list grid2">' + cards.join('') + '</div>' };
   }
-  function actionBtns(okKind, chKind, id) {
+  function actionBtns(okKind, chKind, id, main) {
     var i = e(id);
-    return '<div class="btns" data-box><button class="btn" type="button" data-act="' + okKind + '" data-item="' + i + '">Approve</button>' +
+    return '<div class="btns" data-box><button class="btn' + (main === false ? ' ghost' : '') + '" type="button" data-act="' + okKind + '" data-item="' + i + '">Approve</button>' +
       '<button class="btn ghost" type="button" data-show="ch-' + i + '">Ask for a change</button></div>' +
       '<form class="sect" id="ch-' + i + '" data-kind="' + chKind + '" data-item="' + i + '" hidden><label for="t-' + i + '">What should we change?</label><textarea id="t-' + i + '" name="text" required></textarea><button class="btn" type="submit">Send change</button></form>';
   }
@@ -324,15 +337,16 @@
 
   // RESULTS (B17 to B23)
   R.results = function () {
-    var c = counts(), leads = arr(D.leads), nr = arr(D.reports).length;
-    return { title: 'Results', body: hub([
+    var c = counts(), leads = arr(D.leads), reps = arr(D.reports).filter(function (x) { return safeUrl(x.url); }).sort(function (a, b) { return String(b.date).localeCompare(String(a.date)); }), nr = reps.length;
+    var latest = nr ? '<a class="row latest" href="' + e(reps[0].url) + '" target="_blank" rel="noopener">' + ic('doc') + '<span class="t">Latest report: ' + e(reps[0].title) + '<small>' + e(day(reps[0].date)) + ' · tap to open</small></span>' + ic('chev', 'chev') + '</a>' : '';
+    return { title: 'Results', body: hub([latest,
       D.wins ? row('#results/wins', 'This Month\'s Wins', 'Reviews, leads and bookings', 0, 'star') : '',
       D.since ? row('#results/since', 'Since You Joined', 'Where you started and where you are', 0, 'up') : '',
       D.visits ? row('#results/visits', 'Visits and views', 'Website, Google and directories', 0, 'chart') : '',
       arr(D.feed).length ? row('#results/week', 'What we did this week', '', 0, 'list') : '',
       isTrade() && leads.length ? row('#results/leads', 'Leads', c.leads ? c.leads + ' new' : 'Calls, texts and money made', c.leads, 'phone') : '',
       isTherapy() && D.inquiries ? row('#results/leads', 'Inquiries', 'Counts only, never names', 0, 'phone') : '',
-      nr ? row('#results/reports', 'Reports', nr + ' ' + plural(nr, 'report', 'reports'), 0, 'doc') : '',
+      nr > 1 ? row('#results/reports', 'All reports', nr + ' reports', 0, 'doc') : '',
       arr(D.coming).length ? row('#results/coming', 'Coming up', 'Posts and emails going out', 0, 'cal') : ''
     ]) };
   };
@@ -345,7 +359,7 @@
     var b = [['reviews', 'New Google reviews'], ['leads', isTrade() ? 'New leads' : 'New inquiries'], ['bookings', 'Bookings']].filter(function (k) { return isNum(w[k[0]]); })
       .map(function (k) { return statCard(k[1], w[k[0]], p[k[0]], meaning(k[0], w[k[0]], p[k[0]], w)); });
     var mo = w.month && pd(String(w.month) + '-15');
-    return { title: 'This Month\'s Wins', back: '#results', body: (mo ? '<p class="meta">' + e(mo.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })) + '</p>' : '') + paged(b, 'Back|Next') };
+    return { title: 'This Month\'s Wins', back: '#results', body: (mo ? '<p class="meta">' + e(mo.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })) + '</p>' : '') + paged(b) };
   };
   R['results/since'] = function () {
     var s = D.since; if (!s) return null;
@@ -360,11 +374,11 @@
     var v = D.visits; if (!v) return null;
     var b = [['website', 'Website visits'], ['google_views', 'Google profile views'], ['directory_views', 'Directory views'], ['inquiries', 'New inquiries']].filter(function (k) { return v[k[0]] && isNum(v[k[0]].now); })
       .map(function (k) {
-        var n = v[k[0]].now, pv = v[k[0]].prev, nm = k[1].toLowerCase();
-        var m = (v.meaning && v.meaning[k[0]]) || (!isNum(pv) ? '' : n > pv ? 'More ' + nm + ' than last month.' : n < pv ? 'Fewer ' + nm + ' than last month.' : 'The same as last month.');
+        var n = v[k[0]].now, pv = v[k[0]].prev;
+        var m = meaning(k[0], n, pv, v);
         return statCard(k[1], n, pv, m);
       });
-    return { title: 'Visits and views', back: '#results', body: '<p class="meta">This month</p>' + paged(b, 'Back|Next') };
+    return { title: 'Visits and views', back: '#results', body: '<p class="meta">This month</p>' + paged(b) };
   };
   R['results/week'] = function () {
     return { title: 'What we did', back: '#results', body: paged(arr(D.feed).slice().sort(function (a, b) { return String(b.date).localeCompare(String(a.date)); }).map(function (f) { return '<div class="card"><p class="meta">' + e(day(f.date)) + '</p><p>' + e(f.text) + '</p></div>'; })) };
@@ -373,7 +387,8 @@
   R['results/leads'] = function (id) {
     if (isTherapy()) {
       var q = D.inquiries || {};
-      return { title: 'Inquiries', back: '#results', body: '<div class="card stat"><span class="lbl">New inquiries this month</span><span class="big">' + e(num(isNum(q.this_month) ? q.this_month : 0)) + '</span>' + chg(q.this_month, q.last_month) + '</div><p class="note">For privacy we never show names or details here. Your inquiries go straight to you, the way you set up.</p>' };
+      var qm = meaning('leads', q.this_month, q.last_month, null);
+      return { title: 'Inquiries', back: '#results', body: '<div class="card stat"><span class="lbl">New inquiries this month</span><span class="big">' + e(num(isNum(q.this_month) ? q.this_month : 0)) + '</span>' + chg(q.this_month, q.last_month) + (qm ? '<span class="muted">' + e(qm) + '</span>' : '') + '</div><p class="note">For privacy we never show names or details here. Your inquiries go straight to you, the way you set up.</p>' };
     }
     var leads = arr(D.leads);
     if (id) leads = leads.filter(function (l) { return String(l.id) === id; });
@@ -387,7 +402,7 @@
   function leadCard(l) {
     var tel = String(l.phone || '').replace(/[^\d+]/g, ''), i = e(l.id);
     var st = l.status === 'won' ? 'Won' + (isNum(l.amount) ? ' ' + money(l.amount) : '') : l.status === 'lost' ? 'Lost' : 'New';
-    var b = '<div class="card sect lead"><h2>' + e(l.name || 'New lead') + '</h2><p class="meta">' + e(day(l.date)) + ' · ' + e(st) + '</p>' + (l.note ? '<p>' + e(l.note) + '</p>' : '') + (l.phone ? '<p>' + e(l.phone) + '</p>' : '');
+    var b = '<div class="card sect lead"><h2>' + e(l.name || 'New lead') + '</h2><p class="meta">' + e(day(l.date)) + ' · ' + e(st) + '</p>' + (l.note ? '<p>' + e(l.note) + '</p>' : '') + (l.phone ? '<p>' + e(phoneFmt(l.phone)) + '</p>' : '');
     b += '<div class="btns two">' + (tel ? '<a class="btn ghost" href="tel:' + e(tel) + '">' + ic('phone') + 'Call</a><a class="btn ghost" href="sms:' + e(tel) + '">Text</a>' : '') + (l.email ? '<a class="btn ghost" href="mailto:' + e(l.email) + '">Email</a>' : '') + '</div>';
     if (l.status === 'new') b += '<div class="btns two" data-box><button class="btn ghost" type="button" data-show="won-' + i + '">Mark won</button><button class="btn ghost" type="button" data-act="lead_lost" data-item="' + i + '">Mark lost</button></div>' +
       '<form class="sect" id="won-' + i + '" data-kind="lead_won" data-item="' + i + '" hidden><label for="amt-' + i + '">Job amount in dollars</label><input id="amt-' + i + '" name="amount" type="number" inputmode="decimal" min="0" step="any"><button class="btn ghost" type="submit">Save as won</button></form>';
@@ -400,7 +415,7 @@
   R['results/coming'] = function () {
     var today = new Date().toISOString().slice(0, 10);
     var r = arr(D.coming).filter(function (x) { return String(x.date) >= today; }).sort(function (a, b) { return String(a.date).localeCompare(String(b.date)); });
-    return { title: 'Coming up', back: '#results', body: '<p class="note">Posts and emails going out in your name.</p>' + (r.length ? paged(r.map(function (x) { return '<div class="card"><p class="meta">' + e(day(x.date)) + ' · ' + (x.kind === 'email' ? 'Email' : 'Post') + '</p><p>' + e(x.title) + '</p></div>'; }), 'Sooner|Later') : '<p>Nothing on the calendar yet.</p>') };
+    return { title: 'Coming up', back: '#results', body: '<p class="note">Posts and emails going out in your name.</p>' + (r.length ? paged(r.map(function (x) { return '<div class="card"><p class="meta">' + e(day(x.date)) + ' · ' + (x.kind === 'email' ? 'Email' : 'Post') + '</p><p>' + e(x.title) + '</p></div>'; })) : '<p>Nothing on the calendar yet.</p>') };
   };
 
   // MESSAGES (B24 to B27)
@@ -439,7 +454,7 @@
     var c = counts(), own = D.role === 'owner';
     return { title: 'More', body: hub([
       row('#more/business', 'My Business', '', 0, 'shop'),
-      row('#more/photos', 'Snap and send photos', '', 0, 'cam'),
+      row('#more/photos', isTherapy() ? 'Office photos' : 'Snap and send photos', '', 0, 'cam'),
       row('#more/vacation', 'Vacation mode: ' + (D.vacation ? 'on' : 'off'), '', 0, 'sun'),
       arr(D.todo).length ? row('#more/todo', 'Your to-do', '', c.todo, 'list') : '',
       arr(D.paperwork).length ? row('#more/paperwork', 'Paperwork and deadlines', '', c.paper, 'cal') : '',
@@ -460,7 +475,7 @@
       var cur = (bz.pending && bz.pending[f[0]]) || bz[f[0]] || '';
       return '<div class="field"><label for="bf-' + f[0] + '">' + f[1] + '</label><textarea class="short" id="bf-' + f[0] + '" name="' + f[0] + '" data-was="' + e(cur) + '" placeholder="Not set yet">' + e(cur) + '</textarea></div>';
     });
-    return { title: 'My Business', back: '#more', body: st + '<form class="sect" data-kind="business_update">' + paged(items, 'Back|Next') + '<button class="btn" type="submit">Send changes</button></form><p class="note">We update it on Google, your website and the directories.</p>' };
+    return { title: 'My Business', back: '#more', body: st + '<form class="sect" data-kind="business_update">' + paged(items) + '<button class="btn" type="submit">Send changes</button></form><p class="note">We update it on Google, your website and the directories.</p>' };
   };
   var photos = [];
   R['more/photos'] = function () {
@@ -521,7 +536,7 @@
     return { title: 'Paperwork and deadlines', back: '#more', body: paged(p.map(function (x) {
       var n = daysTo(x.due), when = n == null ? '' : n > 1 ? 'in ' + n + ' days' : n === 1 ? 'tomorrow' : n === 0 ? 'today' : Math.abs(n) + ' ' + plural(Math.abs(n), 'day', 'days') + ' late';
       return '<div class="card"><p><b>' + e(x.title) + '</b></p><p class="' + (n != null && n <= 7 ? 'err' : 'meta') + '">Due ' + e(day(x.due)) + (when ? ', ' + when : '') + '</p>' + (x.note ? '<p class="note">' + e(x.note) + '</p>' : '') + '</div>';
-    }), 'Sooner|Later') };
+    })) };
   };
   // Billing: view only. Past charges and receipts right on this screen.
   R['more/billing'] = function (sub) {
@@ -567,43 +582,8 @@
     if (D.role !== 'owner') return null;
     var s = D.staff;
     if (s) return { title: 'Office manager', back: '#more', body: '<div class="card sect"><p><b>' + e(s.name) + '</b> has their own link. They can\'t see billing.</p><p class="linkbox">' + e(s.link) + '</p><button class="btn ghost" type="button" data-copy="' + e(s.link) + '">Copy their link</button></div><button class="btn" type="button" data-act="staff_link_off">Turn off their link</button>' };
-    return { title: 'Add my office manager', back: '#more', body: '<p>Give one staff member their own private link. They can approve posts and send us messages, but they can\'t see billing. You can turn it off anytime.</p><form class="sect" data-kind="staff_link_add"><label for="sn2">Their name</label><input id="sn2" name="name" type="text" required autocomplete="off"><button class="btn" type="submit">Make their link</button></form>' };
+    return { title: 'Add my office manager', back: '#more', body: '<p>Give one staff member their own private link. They can approve posts and send us messages, but they can\'t see billing. You can turn it off anytime.</p><form class="sect" data-kind="staff_link_add"><label for="sn2">Their name</label><input id="sn2" name="name" type="text" required autocomplete="off"><label for="se2">Their email</label><input id="se2" name="email" type="email" autocomplete="off"><button class="btn" type="submit">Send them their link</button></form><p class="note">We email them their private link. No email? Leave it empty and you can copy the link instead.</p>' };
   };
-
-  // ---------- lists that split into pages only when the screen doesn't fit (B4)
-  function contentBottom() {
-    var s = $('#screen'), bot = 0;
-    $$('#screen > *').forEach(function (x) { if (getComputedStyle(x).display === 'none') return; var r = x.getBoundingClientRect(); if (r.height) bot = Math.max(bot, r.bottom); });
-    return bot + window.scrollY;
-  }
-  function paginate() {
-    $$('[data-pages]').forEach(function (list) {
-      var items = Array.prototype.slice.call(list.children), pager = list.nextElementSibling;
-      items.forEach(function (i) { i.hidden = false; });
-      pager.hidden = true;
-      var key = location.hash + '|' + items.length;
-      var bar = document.querySelector('.tabs'), barH = bar && getComputedStyle(bar).display !== 'none' ? bar.getBoundingClientRect().height : 0;
-      var room = window.innerHeight - barH;
-      var over = contentBottom() - room;
-      if (over <= 0) return; // it all fits: no pages
-      var pagerH = 64;
-      var avail = Math.max(window.innerHeight * 0.3, list.getBoundingClientRect().height - over - pagerH);
-      var page = 0, start = null;
-      items.forEach(function (it, i) {
-        var t = it.offsetTop, b = t + it.offsetHeight;
-        if (start == null) start = t;
-        if (i > 0 && b - start > avail && t > start) { page++; start = t; }
-        it.setAttribute('data-pg', page);
-      });
-      if (!page) return;
-      var pages = page + 1, cur = Math.min(pageOf[key] || 0, page);
-      items.forEach(function (it) { it.hidden = Number(it.getAttribute('data-pg')) !== cur; });
-      var lb = (list.getAttribute('data-pages') || 'Newer|Older').split('|');
-      pager.hidden = false;
-      pager.innerHTML = '<button class="btn ghost" type="button" data-pg="-1"' + (cur === 0 ? ' disabled' : '') + '>' + e(lb[0]) + '</button><span>' + (cur + 1) + ' of ' + pages + '</span><button class="btn ghost" type="button" data-pg="1"' + (cur === page ? ' disabled' : '') + '>' + e(lb[1]) + '</button>';
-      pager.onclick = function (ev) { var bt = ev.target.closest('[data-pg]'); if (!bt || bt.disabled) return; pageOf[key] = cur + Number(bt.getAttribute('data-pg')); paginate(); window.scrollTo(0, 0); };
-    });
-  }
 
   // ---------- taps
   function onClick(ev) {
@@ -687,7 +667,7 @@
           L.forEach(function (it) { if (String(it.id) === data.item) it.status = kind.indexOf('approve') === 0 ? 'approved' : 'change'; });
           if (pend(L).length) next = { go: nx[1], label: nx[2] };
         }
-        pending = { id: x.j.id, kind: kind, item: data.item, left: int((x.j.undo_ms || 10000) / 1000, 1, 60), staff: x.j.staff_link || '', next: next };
+        pending = { id: x.j.id, kind: kind, item: data.item, left: int((x.j.undo_ms || 10000) / 1000, 1, 60), staff: x.j.staff_link || '', emailed: !!x.j.emailed, next: next };
         showPending();
       })
       .catch(function (e2) {
@@ -712,7 +692,7 @@
       pending = null; hold = true;
       var b2 = $('#screen .body');
       if (b2) b2.innerHTML = '<div class="card done-box" role="status" aria-live="polite">' + ic('check') + '<p class="big">Done, we\'ve got it.</p>' +
-        (p.staff ? '<p>Their private link:</p><p class="linkbox">' + e(p.staff) + '</p><button class="btn ghost" type="button" data-copy="' + e(p.staff) + '">Copy their link</button>' : '') +
+        (p.staff ? (p.emailed ? '<p>We\'re emailing them their link now. Here it is too, just in case:</p>' : '<p>Their private link:</p>') + '<p class="linkbox">' + e(p.staff) + '</p><button class="btn ghost" type="button" data-copy="' + e(p.staff) + '">Copy their link</button>' : '') +
         (p.next ? '<button class="btn" type="button" data-go="' + p.next.go + '">' + p.next.label + '</button><button class="btn ghost" type="button" data-go="#home">Back to Home</button>'
           : '<button class="btn" type="button" data-go="#home">Back to Home</button>') + '</div>';
       load();
