@@ -8,6 +8,7 @@
   var T = boot.token, BASE = '/app/' + T + '/', LS = 'bo-app:' + T;
   var D = null, fetchedAt = 0, offline = false, started = false, lastRoute = '';
   var pending = null; // the action inside its 10 s Undo window
+  var hold = false;   // keep "Done, we've got it." on screen until the client moves on
   var pageOf = {};    // list page per route
   var showTip = false; // the one-time "put it on your phone" tip (B3): shown in one visit only, never again
 
@@ -60,14 +61,14 @@
   try { var c = JSON.parse(ls('data') || 'null'); if (c && c.d) { D = c.d; fetchedAt = c.at; } } catch (x) {}
   function load() {
     return fetch(BASE + 'data.json', { cache: 'no-store', credentials: 'omit' }).then(function (r) {
-      if (!r.ok) throw new Error('status ' + r.status);
+      if (!r.ok || r.headers.get('x-bo-offline')) throw new Error('offline'); // the service worker gave the saved copy
       return r.json();
     }).then(function (d) {
       if (d && d.offline) throw new Error('offline');
       D = d; fetchedAt = Date.now(); offline = false; save();
     }).catch(function () { offline = true; }).then(function () {
       if (!D) return noData();
-      if (!started) start(); else if (!pending) render();
+      if (!started) start(); else if (!pending && !hold) render();
     });
   }
   function noData() {
@@ -77,10 +78,6 @@
   }
   if ('serviceWorker' in navigator) { try { navigator.serviceWorker.register('/app/sw.js', { scope: '/app/' }).catch(function () {}); } catch (x) {} }
   // B40 phone notifications: TODO when web push is switched on (subscribe here with the VAPID public key). Email stays the alert.
-  if (D) start();
-  load();
-  setInterval(function () { if (!pending && document.visibilityState === 'visible') load(); }, 5 * 60 * 1000);
-  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible' && Date.now() - fetchedAt > 60000 && !pending) load(); });
 
   function start() {
     started = true;
@@ -88,7 +85,7 @@
     if (ls('mailseen') == null) ls('mailseen', arr(D.correspondence).reduce(function (m, x) { return String(x.date) > m ? String(x.date) : m; }, ''));
     $('#loading').hidden = true;
     $('#app').hidden = false;
-    window.addEventListener('hashchange', function () { render(); });
+    window.addEventListener('hashchange', function () { hold = false; render(); });
     window.addEventListener('resize', function () { paginate(); });
     document.addEventListener('click', onClick);
     document.addEventListener('submit', onSubmit);
@@ -142,7 +139,7 @@
     if (!s) { s = R.home(); key = 'home'; }
     lastRoute = key;
     var tab = key.split('/')[0];
-    $('#app').innerHTML = '<div class="shell">' + side(tab) + '<main class="screen" id="screen">' + top(s, key) + '<div class="body">' + s.body + '</div>' + foot() + '</main>' + tabs(tab) + '</div>';
+    $('#app').innerHTML = '<div class="shell">' + side(tab) + '<main class="screen" id="screen" data-route="' + e(h || 'home') + '">' + top(s, key) + '<div class="body">' + s.body + '</div>' + foot() + '</main>' + tabs(tab) + '</div>';
     document.title = (s.title === 'Home' ? 'Booked Out' : s.title + ' - Booked Out') + ' - ' + D.name;
     if (key === 'messages/mail') ls('mailseen', arr(D.correspondence).reduce(function (m, x) { return String(x.date) > m ? String(x.date) : m; }, ls('mailseen') || ''));
     paginate();
@@ -155,10 +152,10 @@
     var off = offline ? ' (no signal, showing your last info)' : '';
     var lead = key === 'home' ? '<img class="logo" src="/assets/clientapp/logo.svg" alt="Booked Out logo" width="44" height="44">'
       : '<button class="back" type="button" data-back="' + e(s.back || '#home') + '" aria-label="Back">' + ic('back') + '</button>';
-    return '<header class="top">' + lead + '<div class="ttl">' + (key === 'home' ? '<p class="brand small">Booked Out</p><h1>' + e(D.name) + '</h1>' : '<h1>' + e(s.title) + '</h1><p class="biz">' + e(D.name) + '</p>') +
-      '<p class="upd' + (offline ? ' off' : '') + '">' + e(upd + off) + '</p></div></header>';
+    return '<header class="top">' + lead + '<div class="ttl">' + (key === 'home' ? '<h1>' + e(D.name) + '</h1>' : '<h1>' + e(s.title) + '</h1>') +
+      '<p class="upd' + (offline ? ' off' : '') + '">' + (key === 'home' ? '<span class="brand">Booked Out</span> · ' : '<span class="biz">' + e(D.name) + '</span> · ') + e(upd + off) + '</p></div></header>';
   }
-  function foot() { return '<footer class="foot">Questions? <a href="mailto:rickey@getbookedoutsolutions.com">rickey@getbookedoutsolutions.com</a></footer>'; }
+  function foot() { return '<footer class="foot"><a href="mailto:rickey@getbookedoutsolutions.com" aria-label="Questions? Email rickey@getbookedoutsolutions.com">rickey@getbookedoutsolutions.com</a></footer>'; }
   function navItems() {
     var c = counts();
     var items = [['home', 'Home', 'home', 0]];
@@ -203,11 +200,11 @@
     var b = '', c = counts();
     var standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
     if (!standalone && showTip) {
-      b += '<div class="banner" id="tip"><span class="t">Put Booked Out on your phone</span><a class="btn slim ghost" href="' + BASE + 'install">Show me</a><button class="x" type="button" data-notip aria-label="No thanks">&times;</button></div>';
+      b += '<div class="banner tip" id="tip"><a class="t" href="' + BASE + 'install">Put Booked Out on your phone</a><button class="x" type="button" data-notip aria-label="No thanks">&times;</button></div>';
     }
     if (D.vacation) b += '<div class="banner">Vacation mode is on. Posts and promotions are paused.</div>';
     var bill = D.billing;
-    if (bill && !bill.free && bill.next_charge_date) { var dd = daysTo(bill.next_charge_date); if (dd != null && dd >= 0 && dd <= 7) b += '<a class="banner gold" href="#more/billing" style="text-decoration:none"><span class="t">' + (bill.next_amount != null ? money(bill.next_amount) + ' charge ' : 'Charge ') + (dd === 0 ? 'today' : 'on ' + e(day(bill.next_charge_date))) + '</span>' + ic('chev', 'chev') + '</a>'; }
+    if (bill && !bill.free && bill.next_charge_date) { var dd = daysTo(bill.next_charge_date); if (dd != null && dd >= 0 && dd <= 7) b += '<a class="banner gold" href="#more/billing" style="text-decoration:none"><span class="t">' + (bill.next_amount != null ? money(bill.next_amount) + ' charge ' : 'Charge ') + (dd === 0 ? 'today' : e(day(bill.next_charge_date).replace(/^\w+, /, ''))) + '</span>' + ic('chev', 'chev') + '</a>'; }
     var n = needs();
     var left = '<section class="sect"><h2>Needs you</h2>' + (n.length ? '<div class="list">' + n.map(function (x) {
       return '<a class="row need" href="' + x.go + '"><span class="n">' + x.n + '</span><span class="t">' + e(x.t) + '</span>' + ic('chev', 'chev') + '</a>';
@@ -217,7 +214,7 @@
       var ks = [['reviews', 'New reviews'], ['leads', isTrade() ? 'New leads' : 'New inquiries'], ['bookings', 'Bookings']].filter(function (k) { return typeof w[k[0]] === 'number'; });
       if (ks.length) left += '<section class="sect"><h2>This Month\'s Wins</h2><a class="wins" href="#results/wins" style="text-decoration:none;color:inherit">' + ks.map(function (k) {
         var p = w.prev && w.prev[k[0]], d = typeof p === 'number' ? w[k[0]] - p : null;
-        return '<div class="win"><div class="big">' + num(w[k[0]]) + '</div><div class="lbl">' + k[1] + '</div>' + (d == null ? '' : '<div class="chg ' + (d > 0 ? 'up' : d < 0 ? 'down' : 'same') + '">' + (d === 0 ? 'same' : ic(d > 0 ? 'up' : 'down', 'ic') + ' ' + Math.abs(d)) + '</div>') + '</div>';
+        return '<div class="win"><div class="big">' + num(w[k[0]]) + (d == null || d === 0 ? '' : '<span class="chg ' + (d > 0 ? 'up' : 'down') + '" aria-label="' + (d > 0 ? 'up ' : 'down ') + Math.abs(d) + ' from last month">' + ic(d > 0 ? 'up' : 'down', 'ic') + Math.abs(d) + '</span>') + '</div><div class="lbl">' + k[1] + '</div></div>';
       }).join('') + '</a></section>';
     }
     var t = [];
@@ -233,11 +230,17 @@
     t.push(['#more/business', 'My Business', 'shop', 0]);
     t.push(['#messages/priorities', 'Priorities', 'flag', 0]);
     t.push(['#more/refer', 'Refer a friend', 'gift', 0]);
-    var right = '<section class="sect"><h2>Shortcuts</h2><div class="tiles">' + t.slice(0, 6).map(function (x) {
+    var right = '<section class="sect"><h2 class="sr">Shortcuts</h2><div class="tiles">' + t.slice(0, 6).map(function (x) {
       return '<a class="tile" href="' + x[0] + '">' + ic(x[2]) + '<span>' + x[1] + '</span>' + (x[3] ? '<span class="badge">' + x[3] + '</span>' : '') + '</a>';
     }).join('') + '</div></section>';
-    return { title: 'Home', body: b + '<div class="cols"><div class="body">' + left + '</div><div class="body">' + right + '</div></div>' };
+    return { title: 'Home', after: fitHome, body: b + '<div class="cols"><div class="body">' + left + '</div><div class="body">' + right + '</div></div>' };
   };
+
+  // On a small screen with big text, drop the optional banners so Home stays about one screen tall (B4).
+  function fitHome() {
+    var tall = function () { return document.documentElement.scrollHeight > window.innerHeight * 1.25; };
+    ['#tip', '.banner.gold'].forEach(function (sel) { var x = $(sel); if (x && tall()) x.remove(); });
+  }
 
   // APPROVE (B14, B15, B16)
   R.approve = function () {
@@ -317,14 +320,14 @@
     ]) };
   };
   function statCard(label, now, prev, mean) {
-    return '<div class="card stat"><span class="lbl">' + e(label) + '</span><span class="big">' + num(now) + '</span>' + chg(now, prev) + (mean ? '<span class="muted small">' + e(mean) + '</span>' : '') + '</div>';
+    return '<div class="card stat h"><span class="big">' + num(now) + '</span><span class="st"><span class="lbl">' + e(label) + '</span>' + chg(now, prev) + (mean ? '<span class="muted small">' + e(mean) + '</span>' : '') + '</span></div>';
   }
   R['results/wins'] = function () {
     var w = D.wins; if (!w) return null;
     var p = w.prev || {};
     var b = [['reviews', 'New Google reviews'], ['leads', isTrade() ? 'New leads' : 'New inquiries'], ['bookings', 'Bookings']].filter(function (k) { return typeof w[k[0]] === 'number'; })
-      .map(function (k) { return statCard(k[1], w[k[0]], p[k[0]], meaning(k[0], w[k[0]], p[k[0]], w)); }).join('');
-    return { title: 'This Month\'s Wins', back: '#results', body: (w.month ? '<p class="meta">' + e(pd(w.month + '-15').toLocaleDateString('en-US', { month: 'long', year: 'numeric' })) + '</p>' : '') + '<div class="grid2 body">' + b + '</div>' };
+      .map(function (k) { return statCard(k[1], w[k[0]], p[k[0]], meaning(k[0], w[k[0]], p[k[0]], w)); });
+    return { title: 'This Month\'s Wins', back: '#results', body: (w.month ? '<p class="meta">' + e(pd(w.month + '-15').toLocaleDateString('en-US', { month: 'long', year: 'numeric' })) + '</p>' : '') + paged(b, 'Back|Next') };
   };
   R['results/since'] = function () {
     var s = D.since; if (!s) return null;
@@ -338,8 +341,8 @@
   R['results/visits'] = function () {
     var v = D.visits; if (!v) return null;
     var b = [['website', 'Website visits'], ['google_views', 'Google profile views'], ['directory_views', 'Directory views'], ['inquiries', 'New inquiries']].filter(function (k) { return v[k[0]] && typeof v[k[0]].now === 'number'; })
-      .map(function (k) { return statCard(k[1], v[k[0]].now, v[k[0]].prev, meaning(k[0], v[k[0]].now, v[k[0]].prev, null).replace(k[0], k[1].toLowerCase())); }).join('');
-    return { title: 'Visits and views', back: '#results', body: '<p class="meta">This month</p><div class="grid2 body">' + b + '</div>' };
+      .map(function (k) { return statCard(k[1], v[k[0]].now, v[k[0]].prev, v.meaning && v.meaning[k[0]]); });
+    return { title: 'Visits and views', back: '#results', body: '<p class="meta">This month</p>' + paged(b, 'Back|Next') };
   };
   R['results/week'] = function () {
     return { title: 'What we did', back: '#results', body: paged(arr(D.feed).slice().sort(function (a, b) { return String(b.date).localeCompare(String(a.date)); }).map(function (f) { return '<div class="card"><p class="meta">' + e(day(f.date)) + '</p><p>' + e(f.text) + '</p></div>'; })) };
@@ -412,7 +415,6 @@
   // MORE (B28 to B37)
   R.more = function () {
     var c = counts(), own = D.role === 'owner';
-    var standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
     return { title: 'More', body: hub([
       row('#more/business', 'My Business', '', 0, 'shop'),
       row('#more/photos', 'Snap and send photos', '', 0, 'cam'),
@@ -421,10 +423,9 @@
       arr(D.paperwork).length ? row('#more/paperwork', 'Paperwork and deadlines', '', c.paper, 'cal') : '',
       own && D.billing ? row('#more/billing', 'Billing', '', 0, 'card') : '',
       arr(D.addons).length ? row('#more/addons', 'Add-ons', '', 0, 'plus') : '',
-      arr(D.help).length ? row('#more/help', 'How-to help', '', 0, 'help') : '',
+      row('#more/help', 'How-to help', '', 0, 'help'),
       row('#more/refer', 'Know a Business Owner?', '', 0, 'gift'),
-      own ? row('#more/staff', 'Add my office manager', '', 0, 'user') : '',
-      standalone ? '' : '<a class="row" href="' + BASE + 'install">' + ic('dl') + '<span class="t">Put the app on your phone</span>' + ic('chev', 'chev') + '</a>'
+      own ? row('#more/staff', 'Add my office manager', '', 0, 'user') : ''
     ]) };
   };
   var BF = [['hours', 'Hours'], ['services', 'Services'], ['holidays', 'Holiday closures'], ['area', 'Service area']];
@@ -526,9 +527,12 @@
     })) };
   };
   R['more/help'] = function () {
-    return { title: 'How-to help', back: '#more', body: paged(arr(D.help).filter(function (h) { return /^https:\/\//.test(h.url); }).map(function (h) {
+    var standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+    var items = arr(D.help).filter(function (h) { return /^https:\/\//.test(h.url); }).map(function (h) {
       return '<a class="row" href="' + e(h.url) + '" target="_blank" rel="noopener">' + ic(h.kind === 'video' ? 'cam' : 'doc') + '<span class="t">' + e(h.title) + '<small>' + (h.kind === 'video' ? 'Video' : 'Guide') + '</small></span>' + ic('chev', 'chev') + '</a>';
-    })) };
+    });
+    if (!standalone) items.unshift('<a class="row" href="' + BASE + 'install">' + ic('dl') + '<span class="t">Put the app on your phone<small>No app store download needed</small></span>' + ic('chev', 'chev') + '</a>');
+    return { title: 'How-to help', back: '#more', body: items.length ? paged(items) : '<p>Guides are on the way.</p>' };
   };
   R['more/refer'] = function () {
     return { title: 'Know a Business Owner?', back: '#more', body: '<p>Know someone who could use more jobs? Send us their name. We\'ll reach out kindly.</p><form class="sect" data-kind="referral"><label for="rn">Owner\'s name</label><input id="rn" name="name" type="text" required autocomplete="off"><label for="re">Their email or phone</label><input id="re" name="contact" type="text" required autocomplete="off"><button class="btn" type="submit">Send</button></form>' };
@@ -573,7 +577,7 @@
     var t = ev.target.closest('[data-back],[data-show],[data-act],[data-star],[data-copy],[data-undo],[data-cancel],[data-home]');
     if (!t) return;
     if (t.hasAttribute('data-back')) { location.hash = t.getAttribute('data-back'); return; }
-    if (t.hasAttribute('data-home')) { pending = null; location.hash = t.getAttribute('data-home') || '#home'; render(); return; }
+    if (t.hasAttribute('data-home')) { pending = null; hold = false; location.hash = t.getAttribute('data-home') || '#home'; render(); return; }
     if (t.hasAttribute('data-show')) { var f = document.getElementById(t.getAttribute('data-show')); if (f) { f.hidden = false; var box = t.closest('[data-box]'); if (box) box.hidden = true; var ta = f.querySelector('textarea,input'); if (ta) ta.focus(); } return; }
     if (t.hasAttribute('data-star')) { var n = t.getAttribute('data-star'), form = t.closest('form'), inp = form.querySelector('[name=stars]'); var same = inp.value === n; inp.value = same ? '' : n; $$('[data-star]', form).forEach(function (b) { b.setAttribute('aria-pressed', !same && Number(b.getAttribute('data-star')) <= Number(n) ? 'true' : 'false'); }); return; }
     if (t.hasAttribute('data-copy')) { var v = t.getAttribute('data-copy'); (navigator.clipboard ? navigator.clipboard.writeText(v) : Promise.reject()).then(function () { t.textContent = 'Copied'; }, function () { prompt('Copy this link:', v); }); return; }
@@ -633,7 +637,7 @@
       if (pending.left > 0) { if (cd) cd.textContent = 'You can undo this for ' + pending.left + ' ' + plural(pending.left, 'second', 'seconds') + '.'; return; }
       clearInterval(timer);
       var staff = pending.staff;
-      pending = null;
+      pending = null; hold = true;
       var b2 = $('#screen .body');
       if (b2) b2.innerHTML = '<div class="card done-box" role="status" aria-live="polite">' + ic('check') + '<p class="big">Done, we\'ve got it.</p>' +
         (staff ? '<p>Their private link:</p><p class="linkbox">' + e(staff) + '</p><button class="btn ghost" type="button" data-copy="' + e(staff) + '">Copy their link</button>' : '') +
@@ -648,11 +652,17 @@
     fetch('/api/app/undo', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token: T, id: id }) })
       .then(function (r) { return r.json(); })
       .then(function (j) {
-        pending = null;
+        pending = null; hold = true;
         var b = $('#screen .body');
         b.innerHTML = '<div class="card done-box" role="status">' + (j.ok ? '<p class="big">Undone</p><p>Nothing was sent.</p>' : '<p class="big">Too late to undo</p><p>No problem. Send us a message and we\'ll fix it.</p>') + '<button class="btn" type="button" data-home="#home">Back to Home</button></div>';
         load();
       })
       .catch(function () { var cd = $('#cd'); if (cd) cd.textContent = 'No signal. Undo didn\'t go through.'; });
   }
+
+  // ---------- go: show the saved copy at once (weak signal), then fetch the newest
+  if (D) start();
+  load();
+  setInterval(function () { if (!pending && document.visibilityState === 'visible') load(); }, 5 * 60 * 1000);
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible' && Date.now() - fetchedAt > 60000 && !pending) load(); });
 })();

@@ -92,3 +92,46 @@ Endpoints for later jobs (all need `k` = STATUS_KEY):
 - Deploy: the dashboard editor takes one file, so run `node workers/build-freereport-bundle.mjs` and paste
   `workers/dist/bookedout-freereport.bundle.js`. Tests: `node workers/test-freereport.mjs`, `node workers/test-freereport-followups.mjs`,
   and the same two with `BUNDLE=1` against the bundle.
+
+## bookedout-clientapp (the Booked Out client app, Dec 2 2026 build, branch `dec2-client-app`)
+
+One installable web app on our site, one private link per client (`getbookedoutsolutions.com/app/<token>/`), no sign-in.
+The app's look and code are static files on Pages (`sites/getbookedoutsolutions.com/assets/clientapp/`); the worker serves
+the per-client page, manifest, data, service worker and the API. NOT deployed yet.
+
+- Worker name: `bookedout-clientapp`. Script: `workers/bookedout-clientapp.js` (one ES module, no build step). Compatibility date 2026-11-01 or later.
+- KV binding: `KV` = a NEW namespace `bookedout-clientapp-kv` (create it first; it is not shared with the other workers).
+- Cron trigger: `* * * * *` (every minute). The cron is the only thing that sends email: each app action waits 10 s for Undo,
+  then the next tick emails rickey@getbookedoutsolutions.com with subject `CLIENT - REPLY NOW: <business name> - <action>`
+  (make a Gmail filter on that subject prefix -> label `CLIENT - REPLY NOW`). A failed send stays queued, is tried every minute,
+  and is listed under `problems` in the status endpoint.
+- Plain variable: `LIVE` = `off` (default). While off nothing is sent at all (actions are marked `would_send`). Turn on only at GO LIVE.
+- Secrets (dashboard only, never in this repo):
+  - `STATUS_KEY` (long random string; every desk endpoint and the status endpoint answer 403 without it)
+  - `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`, `GMAIL_REFRESH_TOKEN` (the same gmail.send OAuth client as bookedout-freereport)
+- Front door: `_worker.js` already passes `/app`, `/app/*` and `/api/app*` to `https://bookedout-clientapp.rickey-38a.workers.dev`
+  (noindex, no-referrer). `_routes.json` includes `/app` and `/app/*` (`/api/*` was already there). Optional zone Worker routes
+  as a second path: `getbookedoutsolutions.com/app*` and `getbookedoutsolutions.com/api/app*` -> bookedout-clientapp.
+- Check after deploy: `GET /api/app/ping` returns `{"ok":true,"live":false}`.
+
+Desk endpoints (all need `k` = STATUS_KEY, in the JSON body or the query string):
+- `POST /api/app/desk/record {k, record}` upsert one client (`id`, `kind` trade|therapy|own, `business_name`, `email`, and any of
+  wins, since, visits, feed, leads, reports, coming, approvals{posts,replies,specials}, special_options, correspondence, priorities,
+  business, todo, paperwork, billing, addons, help). Returns the client's private link and install link. Tokens are never taken
+  from the desk. Card fields are stripped; for therapy clients lead names, contact, notes and call details are stripped on save.
+  See `workers/clientapp-fixtures.json` for the shape (FAKE data).
+- `POST /api/app/desk/reply {k, id, action, text, status?}` reply to an action (adds to the client's Emails, clears it from the
+  1-business-day list; `status` received|planned|done moves Priorities, marks My Business "Updated everywhere", etc.).
+- `POST /api/app/desk/reset {k, id}` new private link; the old one stops working at once.
+- `GET /api/app/desk/actions?k=&id=` activity log; `GET /api/app/desk/photo?k=&a=<action id>&n=0..4` one photo;
+  `GET /api/app/desk/recap?k=&id=&month=YYYY-MM` monthly recap text + Results link (sending it is the desk's job, LIVE gated);
+  `GET /api/app/desk/clients?k=`.
+- `GET /api/app/status?k=` daily backup check for Rickey's app: `waiting` (no reply after 1 business day, Mon to Fri Central),
+  `low_ratings` (3 stars or less, `flag:true`), `problems`, `queue`.
+
+Client-facing email (only the lost-link email today) goes out only with LIVE on and never for `test:true` records.
+Phone notifications (web push) are a TODO stub in the service worker; email is the alert for now.
+
+Tests (no network): `node workers/test-clientapp.mjs`, `node workers/test-pages-frontdoor.mjs`, and the headless UI test
+`node workers/test-clientapp-ui.mjs` (Playwright + Chromium already installed; screenshots go to `../clientapp-shots/`).
+Local preview with fake data: `node workers/clientapp-devserver.mjs` then open the printed links.

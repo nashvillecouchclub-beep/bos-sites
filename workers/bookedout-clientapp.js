@@ -749,10 +749,11 @@ const V='bo-app-${ASSET_V}';
 const FILES=['/assets/clientapp/app.css?v=${ASSET_V}','/assets/clientapp/app.js?v=${ASSET_V}','/assets/clientapp/logo.svg','/assets/clientapp/icon-192.png','/fonts/instrument-sans.woff2','/assets/fonts/brico-800.woff2'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(V).then(c=>c.addAll(FILES)).catch(()=>{}));self.skipWaiting();});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k.startsWith('bo-app-')&&k!==V).map(k=>caches.delete(k)))).then(()=>self.clients.claim()));});
-function netFirst(req){return new Promise(res=>{let done=false;const fb=()=>caches.match(req).then(r=>{if(!done&&r){done=true;res(r);}});
+function mark(r){if(!r)return r;const h=new Headers(r.headers);h.set('x-bo-offline','1');return new Response(r.body,{status:r.status,headers:h});}
+function netFirst(req){return new Promise(res=>{let done=false;const fb=()=>caches.match(req).then(r=>{if(!done&&r){done=true;res(mark(r));}});
  const t=setTimeout(fb,4000);
  fetch(req).then(r=>{clearTimeout(t);if(r.ok){const c=r.clone();caches.open(V).then(x=>x.put(req,c));}if(!done){done=true;res(r);}})
- .catch(()=>{clearTimeout(t);caches.match(req).then(r=>{if(!done){done=true;res(r||new Response('{"offline":true}',{status:503,headers:{'content-type':'application/json'}}));}});});});}
+ .catch(()=>{clearTimeout(t);caches.match(req).then(r=>{if(!done){done=true;res(mark(r)||new Response('{"offline":true}',{status:503,headers:{'content-type':'application/json'}}));}});});});}
 self.addEventListener('fetch',e=>{const u=new URL(e.request.url);if(e.request.method!=='GET'||u.origin!==location.origin)return;
  if(u.pathname.startsWith('/api/'))return;
  if(/^\\/app\\/[a-f0-9]{32,64}\\/(data\\.json)?$/.test(u.pathname)){e.respondWith(netFirst(new Request(u.origin+u.pathname)));return;}

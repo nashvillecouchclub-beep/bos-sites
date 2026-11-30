@@ -45,7 +45,7 @@ a{color:var(--link)}
 /* layout */
 .shell{min-height:100vh;min-height:100dvh}
 .side{display:none}
-.screen{padding:0 1rem calc(var(--tabh) + 1.25rem + env(safe-area-inset-bottom));max-width:40rem;margin:0 auto}
+.screen{padding:0 1rem calc(var(--tabh) + .75rem + env(safe-area-inset-bottom));max-width:40rem;margin:0 auto}
 .top{position:sticky;top:0;z-index:5;background:var(--bg);padding:calc(.5rem + env(safe-area-inset-top)) 0 .5rem;display:flex;align-items:center;gap:.625rem;border-bottom:1px solid var(--line);margin-bottom:.75rem}
 .top .ttl{flex:1;min-width:0}
 .top h1{overflow-wrap:anywhere}
@@ -56,7 +56,8 @@ a{color:var(--link)}
 .back{flex:none;width:3rem;height:3rem;min-height:48px;min-width:48px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--text);display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0}
 .back svg{width:1.5rem;height:1.5rem}
 .body{display:flex;flex-direction:column;gap:.75rem}
-.foot{font-size:1rem;color:var(--muted);text-align:center;padding:1rem 0 .25rem}
+.cols{display:flex;flex-direction:column;gap:.75rem}
+.foot{font-size:1rem;color:var(--muted);text-align:center;padding:.5rem 0 .25rem}
 .foot a{color:var(--link)}
 
 /* bottom bar (phones) */
@@ -92,7 +93,7 @@ a{color:var(--link)}
 .card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:1rem}
 .sect{display:flex;flex-direction:column;gap:.5rem}
 .sect > h2{font-size:1.125rem}
-.list{display:flex;flex-direction:column;gap:.5rem;position:relative;margin:0;padding:0;list-style:none}
+.list{display:flex;flex-direction:column;gap:.375rem;position:relative;margin:0;padding:0;list-style:none}
 a.row,button.row{display:flex;align-items:center;gap:.75rem;width:100%;min-height:max(48px,3rem);padding:.5rem .875rem;background:var(--card);border:1px solid var(--line);border-radius:var(--r);color:var(--text);text-decoration:none;font:inherit;text-align:left;cursor:pointer}
 .row .t{flex:1;min-width:0;font-weight:600}
 .row .t small{display:block;font-weight:400;color:var(--muted);font-size:1rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -103,7 +104,7 @@ a.row,button.row{display:flex;align-items:center;gap:.75rem;width:100%;min-heigh
 .allset{display:flex;gap:.75rem;align-items:center}
 .allset svg{width:2rem;height:2rem;color:var(--up);flex:none}
 .tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:.5rem}
-.tile{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.25rem;min-height:4.5rem;padding:.5rem .25rem;border-radius:var(--r);background:var(--navy);color:#F6F1E7;text-decoration:none;font-weight:700;font-size:1rem;text-align:center;line-height:1.2;position:relative}
+.tile{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.25rem;min-height:4rem;padding:.5rem .25rem;border-radius:var(--r);background:var(--navy);color:#F6F1E7;text-decoration:none;font-weight:700;font-size:1rem;text-align:center;line-height:1.2;position:relative}
 .tile svg{width:1.75rem;height:1.75rem;color:var(--gold)}
 .tile .badge{position:absolute;top:.375rem;right:.375rem}
 .wins{display:grid;grid-template-columns:repeat(3,1fr);gap:.5rem}
@@ -186,3 +187,15 @@ svg.ic,svg.chev{width:1.25em;height:1.25em;flex:none;vertical-align:-.2em}
 .allset svg.ic{width:2rem;height:2rem;color:var(--up)}
 .banner .x{flex:none;width:3rem;height:3rem;min-height:48px;border-radius:999px;border:0;background:transparent;color:inherit;font-size:1.5rem;cursor:pointer}
 .win .chg{display:flex;align-items:center;justify-content:center;gap:.125rem}
+
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.banner.tip{padding:.25rem .25rem .25rem 1rem}
+.banner.tip a.t{color:inherit;text-decoration:none;font-weight:700;min-height:max(48px,3rem);display:flex;align-items:center}
+.win .big{display:flex;align-items:baseline;justify-content:center;gap:.25rem}
+.win .big .chg{font-family:"BOBody",sans-serif;font-size:1rem;display:inline-flex;align-items:center}
+.stat.h{flex-direction:row;align-items:center;gap:1rem}
+.stat.h .big{min-width:4.5rem;text-align:center}
+.stat.h .st{display:flex;flex-direction:column;gap:.125rem;min-width:0}
+.top .upd .biz{display:inline;font-size:inherit;color:inherit}
+.grid2 > *,.list > li,.cols > *{min-width:0}
+.side .foot{overflow-wrap:anywhere}
