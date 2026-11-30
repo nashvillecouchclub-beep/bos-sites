@@ -470,7 +470,7 @@
       arr(D.addons).length ? row('#more/addons', 'Add-ons', '', 0, 'plus') : '',
       row('#more/refer', 'Know a Business Owner?', '', 0, 'gift'),
       own ? row('#more/staff', 'Add my office manager', '', 0, 'user') : ''
-    ].concat(helpRows())) };
+    ].concat(own ? billingRows() : [], helpRows())) };
   };
   // My Business: every field editable right here (one field per page when they don't all fit). Sends only what changed.
   var BF = [['hours', 'Hours'], ['services', 'Services'], ['holidays', 'Holiday closures'], ['area', 'Service area']];
@@ -570,7 +570,18 @@
     body += pauseForm();
     return { title: 'Billing', back: '#more', body: body };
   };
+  // Owner only: every receipt (newest first) and the card page open in one tap from More, so 2 taps from Home.
+  function billingRows() {
+    var b = D.billing; if (!b) return [];
+    var rows = arr(b.past).filter(function (p) { return safeUrl(p.receipt_url); }).sort(function (x, y) { return String(y.date).localeCompare(String(x.date)); }).map(function (p) {
+      return '<a class="row" href="' + e(p.receipt_url) + '" target="_blank" rel="noopener">' + ic('doc') + '<span class="t">Receipt: ' + e((isNum(p.amount) ? money(p.amount) + ' · ' : '') + day(p.date)) + '</span>' + ic('chev', 'chev') + '</a>';
+    });
+    if (safeUrl(b.square_link)) rows.push('<a class="row" href="' + e(b.square_link) + '" target="_blank" rel="noopener">' + ic('card') + '<span class="t">Change my card</span>' + ic('chev', 'chev') + '</a>');
+    return rows;
+  }
   function pauseForm() {
+    var q = D.billing_request;
+    if (q && q.status !== 'done') return '<section class="sect"><h2 class="h-sm">Pause or cancel</h2><div class="banner">We got your ' + (q.kind === 'cancel_request' ? 'cancel' : 'pause') + ' request on ' + e(day(q.date)) + '. We\'ll reply within 1 business day.</div></section>';
     return '<section class="sect"><h2 class="h-sm">Pause or cancel</h2><p>Tell us what you\'d like. Rickey will reach out within 1 business day. Nothing changes until you hear from us.</p><form class="sect" data-kind="pause_request" id="pc"><label for="pcn">Anything we should know? (optional)</label><textarea class="short" id="pcn" name="text"></textarea><div class="btns two"><button class="btn ghost" type="submit">Ask to pause</button><button class="btn ghost" type="button" data-cancel>Ask to cancel</button></div></form></section>';
   }
   R['more/addons'] = function () {
@@ -665,14 +676,18 @@
   // ---------- send, 10 s Undo, then "Done, we've got it." (B10)
   var NEXT = { approve_post: ['posts', '#approve/posts', 'Next post'], change_post: ['posts', '#approve/posts', 'Next post'],
     approve_reply: ['replies', '#approve/reviews', 'Next reply'], change_reply: ['replies', '#approve/reviews', 'Next reply'] };
+  var rids = {};
+  function ridFor(kind, data) { var k = kind + '|' + JSON.stringify(data).slice(0, 2000); if (!rids[k]) rids[k] = 'r' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10); return { k: k, id: rids[k] }; }
   function send(kind, data) {
     var box = $('#screen .body');
+    var rq = ridFor(kind, data);
     $$('button', box).forEach(function (b) { b.disabled = true; });
-    fetch('/api/app/action', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token: T, kind: kind, data: data }) })
+    fetch('/api/app/action', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token: T, kind: kind, data: data, rid: rq.id }) })
       .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, status: r.status, j: j }; }); }, function () { return { net: true }; })
       .then(function (x) {
         if (x.net) throw new Error('No signal. Please try again in a minute.');
         if (!x.ok || !x.j.ok) throw new Error(plainError(x.j, x.status));
+        delete rids[rq.k];
         if (kind === 'photos') photos = [];
         var next = null, nx = NEXT[kind];
         if (nx && data.item) {

@@ -288,7 +288,8 @@ async function action(req, env) {
   const data = b.data && typeof b.data === 'object' ? { ...b.data } : {};
   let photos = null;
   if (kind === 'photos') { const v = validPhotos(data.photos); if (v.error) return json({ ok: false, error: v.error }, 400); photos = v.photos; data.count = photos.length; delete data.photos; }
-  const r = await room(env, t.cid, '/action', { role: t.role, token, kind, data });
+  const rid = /^[a-z0-9-]{8,40}$/.test(String(b.rid || '')) ? String(b.rid) : '';
+  const r = await room(env, t.cid, '/action', { role: t.role, token, kind, data, rid });
   const j = await r.json();
   if (!r.ok) return json(j, r.status);
   if (photos) for (let i = 0; i < photos.length; i++) await putJ(env, `photo:${j.id}:${i}`, photos[i], { expirationTtl: 60 * 60 * 24 * 180 });
@@ -408,7 +409,7 @@ export function businessDue(iso) {
 export class ClientRoom {
   constructor(state, env) {
     this.state = state; this.storage = state.storage; this.env = env;
-    this.rec = null; this.cs = null; this.tokens = {}; this.acts = new Map(); this.outs = new Map(); this.problems = []; this.rl = {};
+    this.rec = null; this.cs = null; this.tokens = {}; this.acts = new Map(); this.outs = new Map(); this.problems = []; this.rl = {}; this.rids = {};
     this.inflight = new Set(); // ids this instance is sending right now
     this.ready = state.blockConcurrencyWhile(async () => {
       this.rec = (await this.storage.get('rec')) || null;
@@ -416,6 +417,7 @@ export class ClientRoom {
       this.tokens = (await this.storage.get('tokens')) || {};
       this.problems = (await this.storage.get('problems')) || [];
       this.rl = (await this.storage.get('rl')) || {};
+      this.rids = (await this.storage.get('rids')) || {};
       for (const [k, v] of await this.storage.list({ prefix: 'act:' })) this.acts.set(k.slice(4), v);
       for (const [k, v] of await this.storage.list({ prefix: 'out:' })) this.outs.set(k.slice(4), v);
     });
@@ -482,6 +484,7 @@ export class ClientRoom {
     else out.leads = arr(r.leads).map((l) => ({ id: l.id, date: l.date, name: l.name, phone: l.phone, email: l.email, note: l.note, status: l.status || 'new', amount: l.amount }));
     if (role === 'owner') {
       out.billing = r.billing ? cleanBilling(r.billing) : null;
+      out.billing_request = m.billing_request ? { kind: m.billing_request.kind, date: m.billing_request.date, status: m.billing_request.status } : null;
       const st = this.tokens.staff;
       out.staff = st ? { name: str(st.name, 120), email: str(st.email, 200), on: true, link: `${SITE}/app/${st.token}/` } : null;
     }
@@ -528,6 +531,9 @@ export class ClientRoom {
   async action(b) {
     if (!this.rec) return json({ ok: false, error: 'unknown link' }, 404);
     const kind = String(b.kind || ''), role = b.role;
+    // The same request sent twice (a resend after a lost answer) gives back the first answer: never a second action.
+    const rid = b.rid ? String(b.token || '') + ':' + b.rid : '';
+    if (rid && this.rids[rid]) return json({ ...this.rids[rid].res, repeat: true });
     if (!KINDS.includes(kind)) return json({ ok: false, error: 'unknown action' }, 400);
     if (OWNER_ONLY.has(kind) && role !== 'owner') return json({ ok: false, error: 'owner only' }, 403);
     if (TRADE_ONLY.has(kind) && this.rec.kind === 'therapy') return json({ ok: false, error: 'not for this account' }, 403);
@@ -548,7 +554,12 @@ export class ClientRoom {
     a.undo = this.apply(a, res, tokOps);
     this.cs.updated = at;
     this.acts.set(aid, a);
-    const writes = { cs: this.cs, tokens: this.tokens, rl: this.rl, ['act:' + aid]: a };
+    if (rid) {
+      const keep = now - 864e5;
+      this.rids = Object.fromEntries(Object.entries(this.rids).filter(([, v]) => v.at > keep));
+      this.rids[rid] = { at: now, res };
+    }
+    const writes = { cs: this.cs, tokens: this.tokens, rl: this.rl, rids: this.rids, ['act:' + aid]: a };
     Object.assign(writes, this.capLists(), this.trimLog(now));
     if (kind === 'staff_link_add' && v.data.email) { const o = { id: 'o' + aid, kind: 'staff', aid, to: v.data.email, name: v.data.name, due: a.due, status: 'pending' }; this.outs.set(o.id, o); writes['out:' + o.id] = o; }
     const dels = Object.keys(writes).filter((k) => k.startsWith('del:'));
@@ -818,8 +829,8 @@ export function lostEmail(rec, owner) {
 export function staffEmail(rec, o, staff) {
   const to = String(o.to || '').replace(/[\r\n]+/g, '').trim();
   if (!EMAIL.test(to) || !staff || !staff.token) return null;
-  const url = `${SITE}/app/${staff.token}/`;
-  const b = branded({ heading: `${oneLine(o.name) || 'Hi'}, here is your Booked Out app`, paras: [`${oneLine(rec.business_name)} added you to their Booked Out app. You can approve posts and send us messages from it.`, 'This link is just for you. Tip: open it on your phone and add it to your home screen.'], button: 'Open the app', url });
+  const url = `${SITE}/app/${staff.token}/install`; // the install page: put it on their phone, or open it right there
+  const b = branded({ heading: `${oneLine(o.name) || 'Hi'}, here is your Booked Out app`, paras: [`${oneLine(rec.business_name)} added you to their Booked Out app. You can approve posts and send us messages from it.`, 'This link is just for you. The button shows you how to put the app on your phone in a few taps, or open it right away.'], button: 'Get my Booked Out app', url });
   return { from: 'Rickey Hallor <rickey@getbookedoutsolutions.com>', to, subject: `Your Booked Out app for ${oneLine(rec.business_name)}`, ...b };
 }
 // Monthly recap (B41): built here, sent by the desk later (LIVE gated). Only numbers the record holds.

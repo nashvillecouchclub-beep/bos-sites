@@ -327,6 +327,7 @@ await test('office manager: one link, no billing, limits; owner turns it off; it
   const mail = sends().map(decode).find((m) => /To: mgr@example\.com/.test(m));
   assert.ok(mail, 'manager emailed');
   const h = partOf(mail, 'text/html');
+  assert.ok(h.includes(`/app/${staff}/install`), 'manager email opens the install page');
   assert.ok(h.includes('https://getbookedoutsolutions.com/assets/clientapp/icon-192.png') && h.includes(`/app/${staff}/`) && h.includes('Rickey Hallor, Booked Out Solutions') && h.includes('#16204A'));
   assert.ok(partOf(mail, 'text/plain').includes(`/app/${staff}/`));
   assert.equal((await act(env, owner, 'staff_link_off', {})).status, 200);
@@ -613,6 +614,35 @@ await test('lost link per visitor IP: uses x-bo-client-ip from the front door, a
   assert.equal(await env.KV.get(`lostpeer:203.0.113.1:${hr}`), '10');
   for (let i = 0; i < 3; i++) await post(env, '/api/app/lost-link', { email: 'owner@example.com' }, { 'x-bo-client-ip': '198.51.100.' + (20 + i), 'cf-connecting-ip': '203.0.113.1' });
   assert.equal(await env.KV.get(`lostpeer:203.0.113.1:${hr}`), '13', 'faking the header does not escape the caller cap');
+});
+
+// ---------- checker round 4
+await test('a resend with the same request id never makes a second action (and photos are stored once per action)', async () => {
+  const env = mk({ LIVE: 'on' });
+  calls.length = 0;
+  const send = async () => { const r = await post(env, '/api/app/action', { token: TRADE, kind: 'photos', rid: 'req-1234abcd', data: { photos: [PNG] } }); return r.json(); };
+  const a = await send(), b = await send();
+  assert.equal(a.id, b.id); assert.equal(b.repeat, true);
+  assert.equal(acts(env).length, 1);
+  assert.ok(await env.KV.get(`photo:${a.id}:0`));
+  const m1 = await post(env, '/api/app/action', { token: TRADE, kind: 'message', rid: 'req-5678efgh', data: { text: 'hi' } });
+  const m2 = await post(env, '/api/app/action', { token: TRADE, kind: 'message', rid: 'req-5678efgh', data: { text: 'hi' } });
+  assert.equal((await m1.json()).id, (await m2.json()).id);
+  assert.equal((await view(env)).correspondence.filter((c) => c.text === 'hi').length, 1);
+  clock += 13000; await alarms(env);
+  assert.equal(sends().length, 2, 'one email per real action');
+  clock += 864e5 + 1000;
+  const late = await (await post(env, '/api/app/action', { token: TRADE, kind: 'message', rid: 'req-5678efgh', data: { text: 'hi' } })).json();
+  assert.notEqual(late.id, a.id, 'request ids are kept for a day');
+});
+
+await test('a pause or cancel request shows on Billing for the owner (not the office manager)', async () => {
+  const env = mk();
+  await act(env, TRADE, 'pause_request', { text: 'slow season' });
+  const d = await view(env);
+  assert.equal(d.billing_request.kind, 'pause_request'); assert.equal(d.billing_request.status, 'received'); assert.ok(d.billing_request.date);
+  const add = await act(env, TRADE, 'staff_link_add', { name: 'M' });
+  assert.equal((await view(env, tokOf(add.j.staff_link))).billing_request, undefined);
 });
 
 Date.now = realNow;

@@ -188,7 +188,7 @@ const MUST_READ = [
   'Business license renewal', 'Short videos of your jobs', 'More water heater jobs before winter.', 'See receipt', 'Charged to the card on file.',
   '188 more people saw your Google profile than last month.', '4 more Google reviews than last month.', 'plumber near me',
   'Report: Your free report (day 1)', 'How to approve a post', 'Sending us good job photos', 'Ask to pause', 'Ask to cancel', 'Change my card',
-  'Put the app on your phone', 'Up to 5 photos at a time.',
+  'Put the app on your phone', 'Up to 5 photos at a time.', 'Receipt: $297 · Thu, Nov 5',
 ];
 for (const mode of [{ name: 'phone', opts: PHONE }, { name: 'phone-bigtext', opts: PHONE, big: true }, { name: 'desktop', opts: DESK }]) {
   await test(`${mode.name}: every item can be READ within 2 taps of Home`, async () => {
@@ -213,8 +213,9 @@ for (const mode of [{ name: 'phone', opts: PHONE }, { name: 'phone-bigtext', opt
     }
     const all = seen.join('\n');
     const missing = MUST_READ.filter((t) => !all.includes(t));
-    // links that leave the app must open in that same 2nd tap: every report, every guide, every receipt, the card page
-    const extLinks = await (async () => { const out = []; for (const h of ['results', 'more', 'more/billing']) { await go(p, h); out.push(...(await p.$$eval('#screen a[href^="https://"]', (as) => as.map((a) => a.href)))); } return out; })();
+    // links that leave the app count as the 2nd tap, so they must sit on a screen ONE tap from Home (the bottom bar /
+    // menu): every report, every guide, every receipt and the card page
+    const extLinks = await (async () => { const out = []; for (const h of ['results', 'more']) { await go(p, 'home'); await p.click(`a[href="#${h}"] >> visible=true`); await p.waitForSelector(`#screen[data-route="${h}"]`); out.push(...(await p.$$eval('#screen a[href^="https://"]', (as) => as.filter((a) => a.getBoundingClientRect().height > 0).map((a) => a.href)))); } return out; })();
     for (const u of ['https://getbookedoutsolutions.com/report/sample-october/', 'https://getbookedoutsolutions.com/report/sample-day1/', 'https://getbookedoutsolutions.com/help/', 'https://getbookedoutsolutions.com/help/#photos', 'https://squareup.com/receipt/preview/SAMPLE', 'https://square.link/u/SAMPLE'])
       if (!extLinks.includes(u)) missing.push('link ' + u);
     // the install page: More (tap 1) > Put the app on your phone (tap 2)
@@ -487,6 +488,20 @@ await test('hostile values from the record show as plain text (escaped and coerc
     ok(!/Paid ahead/.test(await p.textContent('#screen')), 'bad paid-ahead value hidden');
     await ctx.close();
   } finally { o.storage.m.set('rec', r); SENV.CLIENT_DO.restart('test-plumbing'); }
+});
+
+await test('after a pause request, Billing says we got it instead of showing the form again', async () => {
+  const ctx = await browser.newContext(PHONE);
+  const p = await open(ctx, TRADE, 'more/billing');
+  await p.fill('#pcn', 'Slow season');
+  await p.click('#pc button[type=submit]');
+  await p.waitForSelector('text=Done, we\'ve got it.', { timeout: 13000 });
+  await go(p, 'home'); await go(p, 'more/billing');
+  const t = await p.textContent('#screen');
+  ok(/We got your pause request on \w{3}, \w{3} \d+\. We'll reply within 1 business day\./.test(t), t.slice(0, 400));
+  ok(!(await p.$('#pc')), 'form hidden');
+  await p.screenshot({ path: path.join(SHOTS, 'phone-billing-request-received.png') });
+  await ctx.close();
 });
 
 await test('no page errors', async () => { ok(!problems.length, problems.join('\n')); });

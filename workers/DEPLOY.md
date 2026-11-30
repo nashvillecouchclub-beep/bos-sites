@@ -116,6 +116,12 @@ the per-client page, manifest, data, service worker and the API. NOT deployed ye
   prefix -> label `CLIENT - REPLY NOW`). A failed send retries after 1, 2, 5, 10, 30, 60, 60... minutes and stops after 10
   tries; each failing action has exactly one entry on the problems list (status endpoint). A "sending" claim older than
   2 minutes (the room restarted in the middle of a send) counts as a failed try and is retried the same way.
+  Known limit (accepted): if the room restarts in the tiny gap AFTER Gmail accepted a message but BEFORE the room saved
+  "sent", that action is retried after 2 minutes and Rickey gets the same internal email twice (Gmail's send API has no
+  idempotency key, and a marker can't be saved before Gmail answers). Never more than twice; client-facing emails share
+  the same rare case. The duplicate is harmless (same subject, same action id in the text).
+- Each app send carries a request id (`rid`); a resend of the same request within a day returns the first answer and never
+  makes a second action (photos are saved under that one action id).
 - The action log keeps one year; older finished actions move to one archive key per month (`arch:acts:<YYYY-MM>:<time>`).
 - Cron trigger (backup only, the alarms do the work): `*/5 * * * *`. It asks each client's room to send anything overdue.
 - Desk content and client state are kept apart: a desk save (`desk/record`) never resets what the client already did (approved,
