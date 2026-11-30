@@ -15,7 +15,7 @@ fs.mkdirSync(SHOTS, { recursive: true });
 
 const TRADE = '7e57000000000000000000000000000000000001', THER = '7e57000000000000000000000000000000000002', NCC = '7e57000000000000000000000000000000000003';
 const PORT = 8791;
-const { server, url: BASEURL } = await startServer({ port: PORT });
+const { server, url: BASEURL, kv } = await startServer({ port: PORT });
 const browser = await chromium.launch();
 
 let pass = 0, fail = 0;
@@ -34,6 +34,7 @@ const DESK = { viewport: { width: 1366, height: 900 } };
 async function open(ctx, token, hash = '') {
   const p = await ctx.newPage();
   p.on('pageerror', (e) => problems.push('page error: ' + e.message));
+  p.on('console', (m) => { if (m.type() === 'error' && /Content Security Policy|Refused/.test(m.text())) problems.push('CSP: ' + m.text()); });
   await p.goto(`${BASEURL}/app/${token}/${hash ? '#' + hash : ''}`);
   await p.waitForSelector('#app:not([hidden]) .top h1');
   return p;
@@ -43,35 +44,80 @@ async function go(p, route) {
   await p.waitForSelector(`#screen[data-route="${route}"] .top h1`);
   await p.waitForTimeout(60);
 }
+// WCAG contrast of every visible piece of text against what is really behind it (>= 4.5:1, or 3:1 for large text).
+async function contrast(p) {
+  return p.evaluate(() => {
+    const out = [];
+    const parse = (c) => { const m = String(c).match(/rgba?\(([^)]+)\)/); if (!m) return { r: 0, g: 0, b: 0, a: 0 }; const v = m[1].split(/[ ,/]+/).filter(Boolean).map(Number); return { r: v[0], g: v[1], b: v[2], a: v.length > 3 ? v[3] : 1 }; };
+    const over = (top, base) => ({ r: top.r * top.a + base.r * (1 - top.a), g: top.g * top.a + base.g * (1 - top.a), b: top.b * top.a + base.b * (1 - top.a), a: 1 });
+    const lum = (c) => { const f = (x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); }; return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b); };
+    const bgOf = (el) => { const layers = []; for (let n = el; n; n = n.parentElement) { const c = parse(getComputedStyle(n).backgroundColor); if (c.a > 0) { layers.push(c); if (c.a >= 1) break; } } let base = { r: 255, g: 255, b: 255, a: 1 }; for (let i = layers.length - 1; i >= 0; i--) base = over(layers[i], base); return base; };
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    const seen = new Set();
+    for (let t = walker.nextNode(); t; t = walker.nextNode()) {
+      const el = t.parentElement;
+      if (!t.textContent.trim() || !el || seen.has(el) || el.closest('svg,option,[hidden],noscript,[disabled],script')) continue;
+      seen.add(el);
+      const r = el.getBoundingClientRect(); const cs = getComputedStyle(el);
+      if (!r.width || !r.height || cs.visibility === 'hidden') continue;
+      const bg = bgOf(el), fg = over(parse(cs.color), bg);
+      const L1 = lum(fg), L2 = lum(bg), ratio = (Math.max(L1, L2) + 0.05) / (Math.min(L1, L2) + 0.05);
+      const px = parseFloat(cs.fontSize), large = px >= 24 || (px >= 18.66 && Number(cs.fontWeight) >= 700);
+      if (ratio < (large ? 3 : 4.5) - 0.01) out.push(`contrast ${ratio.toFixed(2)}:1 "${t.textContent.trim().slice(0, 30)}" (${cs.color} on rgb(${bg.r | 0},${bg.g | 0},${bg.b | 0}))`);
+    }
+    return out;
+  });
+}
 // The layout checks for one screen. Returns a list of problems.
-async function checkScreen(p, { phone, minBody }) {
-  return p.evaluate(({ phone, minBody }) => {
+async function checkScreen(p, { phone, minBody, big }) {
+  const out = await p.evaluate(({ phone, minBody, big }) => {
     const out = [];
     const vis = (el) => { const r = el.getBoundingClientRect(); const s = getComputedStyle(el); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none'; };
     const de = document.documentElement;
     if (de.scrollWidth > innerWidth + 1) out.push(`horizontal scroll ${de.scrollWidth} > ${innerWidth}`);
     if (de.scrollHeight > innerHeight * 1.3) out.push(`screen too tall ${de.scrollHeight} > 1.3 x ${innerHeight}`);
-    for (const b of document.querySelectorAll('button, .btn, a.row, .tab, .tile, .back, select, input:not([type=hidden]):not([type=file]), textarea')) {
-      if (!vis(b)) continue;
+    for (const b of document.querySelectorAll('a, button, .btn, .tab, .tile, .back, select, input:not([type=hidden]):not([type=file]), textarea')) {
+      if (!vis(b) || b.closest('[hidden]')) continue;
       const h = b.getBoundingClientRect().height;
       if (h < 47.5) out.push(`small tap target ${Math.round(h)}px: ${(b.textContent || b.getAttribute('aria-label') || b.tagName).trim().slice(0, 30)}`);
     }
     const fs = parseFloat(getComputedStyle(document.body).fontSize);
     if (fs < minBody) out.push(`body text ${fs}px < ${minBody}`);
-    for (const el of document.querySelectorAll('#screen p, #screen li, #screen label, #screen .row .t, #screen small')) {
-      if (!vis(el) || !el.textContent.trim()) continue;
+    // every piece of text: 17px+ (tab labels 16px+, badges 14px+)
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let t = walker.nextNode(); t; t = walker.nextNode()) {
+      const el = t.parentElement;
+      if (!t.textContent.trim() || !el || !vis(el) || el.closest('svg,option,[hidden]')) continue;
       const f = parseFloat(getComputedStyle(el).fontSize);
-      if (f < 15.9) out.push(`text ${f}px < 16: ${el.textContent.trim().slice(0, 30)}`);
+      const min = el.closest('.badge') ? 14 : el.closest('.tab') ? 16 : 16.9;
+      if (f < min) out.push(`text ${f}px < ${min}: ${t.textContent.trim().slice(0, 30)}`);
     }
     const upd = document.querySelector('#screen .upd');
-    if (!upd || !/Updated (just now|\d)/.test(upd.textContent)) out.push('no Updated time');
+    if (!upd || !/Updated (just now|\d|[A-Z][a-z]{2},)/.test(upd.textContent)) out.push('no Updated time');
     const tabs = document.querySelector('.tabs'), side = document.querySelector('.side');
     if (phone && (!vis(tabs) || vis(side))) out.push('phone: bottom bar must show, left menu hidden');
     if (!phone && (vis(tabs) || !vis(side))) out.push('computer: left menu must show, bottom bar hidden');
-    if (phone) { const r = tabs.getBoundingClientRect(); if (Math.abs(r.bottom - innerHeight) > 1) out.push('bottom bar not pinned to the bottom'); }
+    if (phone) {
+      const r = tabs.getBoundingClientRect(); if (Math.abs(r.bottom - innerHeight) > 1) out.push('bottom bar not pinned to the bottom');
+      const ls = [...tabs.querySelectorAll('.tab .tl')].map((l) => ({ t: l.textContent, r: l.getBoundingClientRect(), fit: l.scrollWidth <= l.parentNode.clientWidth }));
+      ls.forEach((x, i) => { if (!x.fit) out.push('tab label does not fit: ' + x.t); if (i && x.r.left < ls[i - 1].r.right + 2) out.push('tab labels touch: ' + ls[i - 1].t + '/' + x.t); });
+    }
+    // a list only splits into pages when it does not fit one screen
+    const barH = phone ? tabs.getBoundingClientRect().height : 0;
+    for (const list of document.querySelectorAll('[data-pages]')) {
+      const pager = list.nextElementSibling;
+      const hidden = [...list.children].filter((c) => c.hidden);
+      if (pager.hidden) { if (hidden.length) out.push('items hidden with no pager'); continue; }
+      hidden.forEach((c) => { c.hidden = false; }); pager.hidden = true;
+      let bot = 0; for (const x of document.querySelectorAll('#screen > *')) { if (getComputedStyle(x).display === 'none') continue; const r = x.getBoundingClientRect(); if (r.height) bot = Math.max(bot, r.bottom + scrollY); }
+      if (bot <= innerHeight - barH) out.push(`list split into pages but it fits (${Math.round(bot)} <= ${innerHeight - barH})`);
+      hidden.forEach((c) => { c.hidden = true; }); pager.hidden = false;
+    }
     if (/App Store|Google Play/.test(document.body.innerText)) out.push('store name on screen');
+    if (/\b(server|bad json|unknown action|forbidden)\b/.test(document.querySelector('#screen .body').innerText)) out.push('raw server code on screen');
     return out;
-  }, { phone, minBody });
+  }, { phone, minBody, big });
+  return out.concat(await contrast(p));
 }
 
 for (const mode of [
@@ -136,6 +182,54 @@ await test('every tab and every screen is 2 taps or fewer from Home; every Needs
   await go(p, 'home');
   const tiles = await p.$$eval('#screen .tile', (t) => t.length);
   ok(tiles === 6, 'tiles ' + tiles);
+  // reading, not just reaching: the content itself is on the 2nd-tap screen
+  const at2 = async (tab, href) => { await go(p, 'home'); await p.click(`.tabs a[href="${tab}"]`); await p.waitForSelector(`#screen[data-route="${tab.slice(1)}"]`); await p.click(`#screen a.row[href="${href}"]`); await p.waitForSelector(`#screen[data-route="${href.slice(1)}"]`); return p.evaluate(() => document.querySelector('#screen .body').innerText); };
+  let txt = await at2('#messages', '#messages/mail');
+  ok(txt.includes('Your holiday hours are now the same on Google, Bing and Apple Maps. Nothing you need to do. Rickey'), 'newest email full text at 2 taps');
+  txt = await at2('#more', '#more/business');
+  ok(await p.isVisible('#bf-hours'), 'hours editable at 2 taps');
+  ok((await p.inputValue('#bf-hours')).startsWith('Mon to Fri 7 am'), 'hours value shown');
+  ok(await p.$('#screen form[data-kind=business_update] button[type=submit]'), 'send button on My Business');
+  txt = await at2('#more', '#more/billing');
+  ok(/\$297 · Thu, Nov 5/.test(txt) && /See receipt/.test(txt), 'past charge + receipt on Billing: ' + txt.slice(0, 300));
+  txt = await at2('#results', '#results/leads');
+  ok(await p.isVisible('#screen a[href^="tel:"]'), 'Call button at 2 taps');
+  ok(/Leaking water heater/.test(txt), 'lead details at 2 taps');
+  txt = await at2('#results', '#results/wins');
+  ok((await p.$$eval('#screen [data-pages] > li', (l) => l.filter((x) => !x.hidden).length)) === 3, 'Wins shows all 3 numbers on one phone screen');
+  await ctx.close();
+});
+
+await test('Home tip: the exact sentence, shown once; not marked seen when big text pushes it off', async () => {
+  const ctx = await browser.newContext(PHONE);
+  const p = await open(ctx, TRADE);
+  const tip = await p.textContent('#tip p');
+  ok(tip === "Your Booked Out app for your phone and computer: see everything we're doing for your business in one tap. No app store download needed.", 'tip wording: ' + tip);
+  ok(await p.evaluate(() => Object.keys(localStorage).some((k) => k.endsWith(':tipseen'))), 'marked seen once shown');
+  await p.screenshot({ path: path.join(SHOTS, 'phone-home-tip.png') });
+  const p2 = await ctx.newPage(); await p2.goto(`${BASEURL}/app/${TRADE}/`); await p2.waitForSelector('#screen[data-route="home"]');
+  ok(!(await p2.$('#tip')), 'not shown again');
+  await ctx.close();
+  const big = await browser.newContext(PHONE);
+  await big.addInitScript(() => { document.addEventListener('DOMContentLoaded', () => { document.documentElement.style.fontSize = '130%'; }); });
+  const b = await open(big, TRADE);
+  if (!(await b.$('#tip'))) ok(!(await b.evaluate(() => Object.keys(localStorage).some((k) => k.endsWith(':tipseen')))), 'removed tip must not be marked seen');
+  await big.close();
+});
+
+await test('plain error sentences, never a raw server code', async () => {
+  const ctx = await browser.newContext(PHONE);
+  const p = await open(ctx, TRADE, 'messages/new');
+  await p.route('**/api/app/action', (r) => r.fulfill({ status: 500, contentType: 'application/json', body: '{"ok":false,"error":"server"}' }));
+  await p.fill('#m', 'hello');
+  await p.click('#screen form button[type=submit]');
+  await p.waitForSelector('#screen .err');
+  const t = await p.textContent('#screen .err');
+  ok(t === 'Something went wrong on our side. Please try again, or email rickey@getbookedoutsolutions.com.', t);
+  await p.unroute('**/api/app/action');
+  await p.route('**/api/app/action', (r) => r.fulfill({ status: 429, contentType: 'application/json', body: '{"ok":false,"error":"too many","message":"You\'ve sent a lot in the last hour. Please wait a little and try again, or email rickey@getbookedoutsolutions.com."}' }));
+  await p.click('#screen form button[type=submit]');
+  await p.waitForFunction(() => /wait a little/.test(document.querySelector('#screen .err').textContent));
   await ctx.close();
 });
 
@@ -151,8 +245,10 @@ await test('Approve: 10 second Undo, then "Done, we\'ve got it."', async () => {
   await p.screenshot({ path: path.join(SHOTS, 'flow-approve-undo.png') });
   await p.waitForSelector('text=Done, we\'ve got it.', { timeout: 13000 });
   await p.screenshot({ path: path.join(SHOTS, 'flow-approve-done.png') });
-  await p.click('button[data-home]');
-  await p.waitForFunction(() => location.hash === '#home');
+  ok(await p.isVisible('button[data-go="#approve/posts"]'), 'Next post offered');
+  await p.click('button[data-go="#approve/posts"]');
+  await p.waitForFunction(() => /Before and after/.test(document.querySelector('#screen .body').innerText));
+  await go(p, 'home');
   await ctx.close();
 });
 
@@ -196,6 +292,7 @@ await test('therapy client: inquiry counts only, no names, photo note, no lead b
   await p.screenshot({ path: path.join(SHOTS, 'therapy-inquiries.png') });
   await go(p, 'more/photos');
   ok((await p.textContent('#screen')).includes('Office and practice photos only, never anything about your own clients.'), 'photo note');
+  for (const r of ['messages/new', 'messages/priorities']) { await go(p, r); ok((await p.textContent('#screen')).includes("Please don't include your clients' names or health details."), 'therapy line on ' + r); }
   await p.screenshot({ path: path.join(SHOTS, 'therapy-photos.png') });
   ok(!(await p.$('.tabs a[href="#approve"]')), 'empty Approve tab hidden');
   await go(p, 'more/billing');
@@ -227,15 +324,25 @@ await test('NCC (own business) opens with its leads', async () => {
 await test('install page: Android button area, iPhone Safari 3 pictures, iPhone in-app open-in-Safari help', async () => {
   const iphoneSafari = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1';
   const iphoneGmail = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 GSA/300.0';
-  for (const [ua, name, want] of [[iphoneSafari, 'iphone-safari', 'Tap Add to Home Screen'], [iphoneGmail, 'iphone-inapp', 'Open this in Safari first'], [PHONE.userAgent, 'android', 'Install Booked Out|Two taps in Chrome']]) {
-    const ctx = await browser.newContext({ ...PHONE, userAgent: ua });
+  const iphoneChrome = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/131.0.6778.73 Mobile/15E148 Safari/604.1';
+  const iphoneEdge = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 EdgiOS/131.0.2903.68 Mobile/15E148 Safari/605.1.15';
+  const desk = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+  for (const [ua, name, want] of [[iphoneSafari, 'iphone-safari', 'Tap Add to Home Screen'], [iphoneGmail, 'iphone-inapp', 'Open this in Safari first'],
+    [iphoneChrome, 'iphone-chrome', 'address bar at the top of Chrome'], [iphoneEdge, 'iphone-edge', 'next to the address bar in Edge'],
+    [PHONE.userAgent, 'android', 'Install Booked Out|Two taps in Chrome'], [desk, 'computer', 'To put this on your phone, open this same link on your phone.']]) {
+    const ctx = await browser.newContext(name === 'computer' ? { ...DESK, userAgent: ua } : { ...PHONE, userAgent: ua });
     const p = await ctx.newPage();
     await p.goto(`${BASEURL}/app/${TRADE}/install`);
     await p.waitForSelector('#how > *', { state: 'attached' });
     const t = await p.textContent('body');
     ok(new RegExp(want).test(t), name + ': ' + t.slice(0, 200));
     ok(t.includes("No app store download needed."), 'wording');
-    if (name === 'iphone-safari') ok((await p.$$('.steps svg')).length === 3, '3 pictures');
+    if (/iphone-(safari|chrome|edge)/.test(name)) {
+      ok((await p.$$('.steps svg')).length === 3, '3 pictures');
+      const clipped = await p.$$eval('.steps svg text', (ts) => ts.filter((t) => { const b = t.getBBox(), box = t.ownerSVGElement.viewBox.baseVal; return b.x < 21 || b.x + b.width > 99 || b.y < box.y; }).map((t) => t.textContent));
+      ok(!clipped.length, 'clipped picture text: ' + clipped);
+    }
+    const cbad = await contrast(p); ok(!cbad.length, name + ' ' + cbad.join('; '));
     if (name === 'iphone-inapp') ok(await p.$('#copy'), 'copy link button');
     const b = await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
     ok(b, 'no side scroll');
@@ -284,6 +391,35 @@ await test('loads fast on a phone (local server, under 2 s to first screen)', as
   console.log(`     first screen in ${ms} ms, ${Math.round(bytes / 1024)} KB`);
   ok(ms < 2000, ms + ' ms');
   await ctx.close();
+});
+
+
+await test('hostile values from the record show as plain text (escaped and coerced everywhere)', async () => {
+  const X = '"><img src=x id=pwn onerror="window.__pwn=1"><b id=bold>';
+  const r = JSON.parse(kv.m.get('client:test-plumbing'));
+  const h = JSON.parse(JSON.stringify(r));
+  h.business_name = 'Evil ' + X;
+  h.approvals.replies[0].stars = X; h.approvals.replies[0].reviewer = X; h.approvals.replies[0].id = 'R1';
+  h.approvals.posts[0].title = X; h.approvals.posts[0].image_url = 'javascript:alert(1)';
+  h.billing.paid_ahead_months = X; h.billing.price = X; h.billing.next_amount = X; h.billing.past[0].amount = X; h.billing.past[0].receipt_url = 'javascript:alert(1)';
+  h.since.start.rank = X; h.wins.reviews = X; h.leads[0].name = X; h.leads[0].phone = X; h.leads[0].email = X;
+  h.correspondence[0].subject = X; h.correspondence[0].text = X; h.priorities[0].status = X; h.todo[1].id = X;
+  h.reports[0].url = 'javascript:alert(1)'; h.help[0].url = X;
+  kv.m.set('client:test-plumbing', JSON.stringify(h));
+  try {
+    const ctx = await browser.newContext(DESK);
+    const p = await open(ctx, TRADE);
+    for (const rt of ['home', 'approve/reviews', 'approve/posts', 'more/billing', 'results/since', 'results/leads', 'messages/mail', 'messages/priorities', 'more/todo', 'results/reports', 'more/help']) {
+      await go(p, rt);
+      ok(!(await p.$('#pwn')) && !(await p.$('#bold')) && !(await p.evaluate(() => window.__pwn)), 'markup ran on ' + rt);
+      ok(!(await p.$('a[href^="javascript:"]')), 'javascript link on ' + rt);
+    }
+    await go(p, 'approve/reviews');
+    ok(!(await p.$('.stars')), 'bad stars value shows no stars');
+    await go(p, 'more/billing');
+    ok(!/Paid ahead/.test(await p.textContent('#screen')), 'bad paid-ahead value hidden');
+    await ctx.close();
+  } finally { kv.m.set('client:test-plumbing', JSON.stringify(r)); }
 });
 
 await test('no page errors', async () => { ok(!problems.length, problems.join('\n')); });

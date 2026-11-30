@@ -105,6 +105,14 @@ the per-client page, manifest, data, service worker and the API. NOT deployed ye
   then the next tick emails rickey@getbookedoutsolutions.com with subject `CLIENT - REPLY NOW: <business name> - <action>`
   (make a Gmail filter on that subject prefix -> label `CLIENT - REPLY NOW`). A failed send stays queued, is tried every minute,
   and is listed under `problems` in the status endpoint.
+- Storage: every action is its own key (`act:<client id>:<action id>`) and every queued email is its own key
+  (`q:<due ms>:<client id>:<action id>`), listed with KV list(); the cron never rewrites a shared list and writes nothing when
+  nothing is due. A queued action that is missing from the log goes on the problems list (`problem:<time>` keys, 30 days).
+  The record keeps the newest 200 Emails and Priorities; older rows go to `arch:<client id>:<field>:<time>`.
+- Weekly approval cap: at most 5 new approval items (posts + review replies + specials) shown per Mon-Sun week (Central).
+  A desk save over the cap keeps the extras in `held_approvals` (never shown to the client); they come out the next week.
+- Limits: 30 app actions per link per hour (friendly message after that); action body 6 MB max (checked from content-length).
+- App pages send a strict Content-Security-Policy (no inline script or style; only our own files; post pictures may be https).
 - Plain variable: `LIVE` = `off` (default). While off nothing is sent at all (actions are marked `would_send`). Turn on only at GO LIVE.
 - Secrets (dashboard only, never in this repo):
   - `STATUS_KEY` (long random string; every desk endpoint and the status endpoint answer 403 without it)
@@ -114,7 +122,7 @@ the per-client page, manifest, data, service worker and the API. NOT deployed ye
   as a second path: `getbookedoutsolutions.com/app*` and `getbookedoutsolutions.com/api/app*` -> bookedout-clientapp.
 - Check after deploy: `GET /api/app/ping` returns `{"ok":true,"live":false}`.
 
-Desk endpoints (all need `k` = STATUS_KEY, in the JSON body or the query string):
+Desk endpoints (all need the desk key = STATUS_KEY: header `x-desk-key` preferred; `k` in the JSON body or query still works):
 - `POST /api/app/desk/record {k, record}` upsert one client (`id`, `kind` trade|therapy|own, `business_name`, `email`, and any of
   wins, since, visits, feed, leads, reports, coming, approvals{posts,replies,specials}, special_options, correspondence, priorities,
   business, todo, paperwork, billing, addons, help). Returns the client's private link and install link. Tokens are never taken
@@ -122,7 +130,7 @@ Desk endpoints (all need `k` = STATUS_KEY, in the JSON body or the query string)
   See `workers/clientapp-fixtures.json` for the shape (FAKE data).
 - `POST /api/app/desk/reply {k, id, action, text, status?}` reply to an action (adds to the client's Emails, clears it from the
   1-business-day list; `status` received|planned|done moves Priorities, marks My Business "Updated everywhere", etc.).
-- `POST /api/app/desk/reset {k, id}` new private link; the old one stops working at once.
+- `POST /api/app/desk/reset {k, id}` new private link (and a new office manager link if one is on); the old ones stop working at once.
 - `GET /api/app/desk/actions?k=&id=` activity log; `GET /api/app/desk/photo?k=&a=<action id>&n=0..4` one photo;
   `GET /api/app/desk/recap?k=&id=&month=YYYY-MM` monthly recap text + Results link (sending it is the desk's job, LIVE gated);
   `GET /api/app/desk/clients?k=`.

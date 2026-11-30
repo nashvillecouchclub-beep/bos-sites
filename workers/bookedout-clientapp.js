@@ -1,36 +1,41 @@
-// Booked Out Solutions - the Booked Out client app worker "bookedout-clientapp" (Dec 2 2026 build).
+// Booked Out Solutions - the Booked Out client app worker "bookedout-clientapp" (Dec 2 2026 build, checker fixes Dec 2).
 // One installable web app on getbookedoutsolutions.com, one private link per client, no sign-in.
 // The Pages front door (sites/getbookedoutsolutions.com/_worker.js) passes /app/* and /api/app* here,
 // so clients only ever see our domain. The app's JS, CSS and icons are static files on Pages
 // (sites/getbookedoutsolutions.com/assets/clientapp/).
 //
 // Client routes (token = 32 to 64 lowercase hex):
-//   GET  /app/<token>/                     the app (HTML shell; business name HTML-escaped)
+//   GET  /app/<token>/                     the app (HTML shell; business name HTML-escaped; strict CSP, no inline script)
 //   GET  /app/<token>/manifest.webmanifest that client's own manifest (name "Booked Out", start_url and scope = that link)
-//   GET  /app/<token>/data.json            the client's view (cleaned: no card digits, no therapy-client identities, staff see no billing)
-//   GET  /app/<token>/install              "put it on your phone" page (Android install button, iPhone steps, open-in-Safari help)
+//   GET  /app/<token>/data.json            the client's view (no card digits, no therapy-client identities, staff see no billing)
+//   GET  /app/<token>/install              "put it on your phone" page
 //   GET  /app/sw.js                        service worker (scope /app/): keeps the last info for a weak signal
 //   GET  /app/lost/                        "Email me my link" page
 //   POST /api/app/action                   {token, kind, data}  -> saved as pending, 10 s to undo, then emailed by the cron
-//   POST /api/app/undo                     {token, id}          -> cancels an action inside its 10 s window
+//   POST /api/app/undo                     {token, id}          -> cancels one action inside its 10 s window (only that item)
 //   POST /api/app/lost-link                {email}              -> same answer either way; link emailed by the cron (LIVE only)
 //   GET  /api/app/ping                     {ok, live}
-// Desk routes (all need k = STATUS_KEY, in the JSON body or the query string):
-//   POST /api/app/desk/record   {k, record}                         upsert a client's data (tokens are made here, never taken)
-//   POST /api/app/desk/reply    {k, id, action, text, status?}      reply to an action (adds to Correspondence, sets status)
-//   POST /api/app/desk/reset    {k, id}                             new private link; the old one stops working at once
-//   GET  /api/app/desk/actions?k=&id=                               the activity log (one client, or every client)
-//   GET  /api/app/desk/photo?k=&a=<action id>&n=<0-4>               one photo a client sent
-//   GET  /api/app/desk/recap?k=&id=&month=YYYY-MM                   monthly recap text + Results link (sending is the desk's job, LIVE gated)
-//   GET  /api/app/status?k=                                         daily backup check: waiting > 1 business day, low ratings, problems
+// Desk routes (desk key = STATUS_KEY, sent as header x-desk-key, or k in the JSON body or query string):
+//   POST /api/app/desk/record   {record}                            upsert a client's data (tokens are made here, never taken)
+//   POST /api/app/desk/reply    {id, action, text, status?}         reply to an action (adds to Emails, sets status)
+//   POST /api/app/desk/reset    {id}                                new private link (and new office manager link); old ones stop at once
+//   GET  /api/app/desk/actions?id=                                  the activity log (one client, or every client)
+//   GET  /api/app/desk/photo?a=<action id>&n=<0-4>                  one photo a client sent
+//   GET  /api/app/desk/recap?id=&month=YYYY-MM                      monthly recap text + Results link (sending is the desk's job, LIVE gated)
+//   GET  /api/app/status                                            daily backup check: waiting > 1 business day, low ratings, problems
 // Cron (every minute): emails each action older than 10 s that was not undone to rickey@getbookedoutsolutions.com,
 // subject "CLIENT - REPLY NOW: <business name> - <action kind>". Failed sends stay queued and go on the problems list.
 // LIVE switch: unless env.LIVE is "on", nothing is sent at all; actions are marked would_send.
-// Storage (KV binding KV):
-//   client:<id>   the client record          tok:<token>  {cid, role: owner|staff}
-//   acts:<id>     activity log (newest last)  queue        pending sends [{t:'act'|'lost', cid, aid?, at}]
-//   photo:<aid>:<n>  {type, b64}              email:<addr> client id (for lost links)
-//   problems      failed sends (last 100)     lostrate:<addr>:<day> lost-link count
+// Storage (KV binding KV). Every action and queue entry has its OWN key, so nothing in the cron rewrites a shared list:
+//   client:<cid>             the client record (only the app action, undo and the desk write it; never the cron)
+//   tok:<token>              {cid, role: owner|staff}
+//   act:<cid>:<aid>          one action (the activity log; aid sorts by time)
+//   q:<due ms, 13 digits>:<cid>:<aid>         one queued internal email  (deleted when sent, undone or would_send)
+//   q:<due ms>:lost:<cid>:<rand>             one queued lost-link email
+//   problem:<iso>:<rand>     one problem (30 days)          photo:<aid>:<n>  {type, b64}
+//   email:<addr>             client id (for lost links)    clients          list of client ids (desk writes)
+//   rl:<token>:<hour>        action count (rate limit)     lostrate:<addr>:<day>  lost-link count
+//   arch:<cid>:<field>:<iso> older Emails / Priorities moved out of the record (record keeps the newest 200)
 // No secrets in this file. Therapy clients: never therapy-client names, notes, call details or health info.
 
 const SITE = 'https://getbookedoutsolutions.com';
@@ -42,10 +47,14 @@ export const INTERNAL_TO = 'rickey@getbookedoutsolutions.com';
 export const SUBJECT_PREFIX = 'CLIENT - REPLY NOW: ';
 export const UNDO_MS = 10000;          // the client's Undo window
 const UNDO_GRACE = 1500;              // network slop for a late Undo tap
-const SEND_AFTER = UNDO_MS + 2500;    // the cron never sends before this, so a late Undo still wins
+export const SEND_AFTER = UNDO_MS + 2500; // the cron never sends before this, so a late Undo still wins
 const PHOTO_MAX = 4 * 1024 * 1024;    // bytes per photo
 const PHOTO_COUNT = 5;
-const ASSET_V = '20261202a';
+const BODY_MAX = 6 * 1024 * 1024;     // biggest action body (5 phone-shrunk photos fit well under this)
+export const RATE_MAX = 30;           // actions per link per hour
+export const WEEK_CAP = 5;            // approval items shown per Mon-Sun week (posts + review replies + specials)
+const KEEP = 200;                     // Emails / Priorities kept in the record
+const ASSET_V = '20261202b';
 
 export const KINDS = ['message', 'priority', 'rating', 'approve_post', 'change_post', 'approve_reply', 'change_reply', 'special',
   'business_update', 'photos', 'vacation', 'todo_done', 'addon_interest', 'referral', 'staff_link_add', 'staff_link_off',
@@ -67,7 +76,7 @@ export default {
       if (p === '/api/app/action' && req.method === 'POST') return await action(req, env);
       if (p === '/api/app/undo' && req.method === 'POST') return await undo(req, env);
       if (p === '/api/app/lost-link' && req.method === 'POST') return await lostLink(req, env);
-      if (p === '/api/app/status' && req.method === 'GET') return await status(u, env);
+      if (p === '/api/app/status' && req.method === 'GET') return await status(req, u, env);
       if (p.startsWith('/api/app/desk/')) return await desk(req, u, env);
       if (p === '/app/sw.js') return new Response(SW, { headers: { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-cache', 'service-worker-allowed': '/app/' } });
       if (p === '/app/lost' || p === '/app/lost/') return html(lostPage());
@@ -82,7 +91,10 @@ export default {
         if (!rec) return html(gonePage(), 404);
         if (rest === '/') return html(shell(rec, token, t.role));
         if (rest === '/manifest.webmanifest') return new Response(JSON.stringify(manifest(token)), { headers: { 'content-type': 'application/manifest+json', 'cache-control': 'no-cache', 'x-robots-tag': 'noindex' } });
-        if (rest === '/data.json') return json(view(rec, t.role, await getActs(env, t.cid), token));
+        if (rest === '/data.json') {
+          if (release(rec, Date.now())) await putJ(env, 'client:' + rec.id, rec); // next week's held approvals come out
+          return json(view(rec, t.role, token));
+        }
         if (rest === '/install' || rest === '/install/') return html(installPage(rec, token));
         return html(gonePage(), 404);
       }
@@ -99,26 +111,50 @@ const getJ = async (env, k, d = null) => { const v = await env.KV.get(k); if (v 
 const putJ = (env, k, v, o) => env.KV.put(k, JSON.stringify(v), o);
 const getTok = (env, token) => getJ(env, 'tok:' + token);
 const getRec = (env, cid) => getJ(env, 'client:' + cid);
-const getActs = (env, cid) => getJ(env, 'acts:' + cid, []);
+async function listKeys(env, prefix, max = 5000) {
+  const out = []; let cursor;
+  do {
+    const r = await env.KV.list({ prefix, cursor });
+    for (const k of r.keys) out.push(k.name);
+    cursor = r.list_complete === false ? r.cursor : undefined;
+  } while (cursor && out.length < max);
+  return out.sort();
+}
+export async function getActs(env, cid) {
+  const keys = await listKeys(env, `act:${cid}:`);
+  return (await Promise.all(keys.map((k) => getJ(env, k)))).filter(Boolean);
+}
+const pad13 = (n) => String(Math.floor(n)).padStart(13, '0');
 export function isLive(env) { return String((env && env.LIVE) || 'off').trim().toLowerCase() === 'on'; }
 function rand(n) { const b = new Uint8Array(n); crypto.getRandomValues(b); return [...b].map((x) => x.toString(16).padStart(2, '0')).join(''); }
 export const newToken = () => rand(20); // 40 hex
 function safeEq(a, b) { a = String(a || ''); b = String(b || ''); if (!a || !b || a.length !== b.length) return false; let x = 0; for (let i = 0; i < a.length; i++) x |= a.charCodeAt(i) ^ b.charCodeAt(i); return x === 0; }
 const str = (v, n = 2000) => String(v == null ? '' : v).replace(/\r\n/g, '\n').slice(0, n).trim();
 export const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const arr = (x) => (Array.isArray(x) ? x : []);
+async function problem(env, text) {
+  const at = new Date(Date.now()).toISOString();
+  await putJ(env, `problem:${at}:${rand(3)}`, { at, text: String(text).slice(0, 300) }, { expirationTtl: 60 * 60 * 24 * 30 });
+}
 
 // ---------------------------------------------------------------- cleaning (B33, B21, B43)
-const CARD_KEY = /(card|cvv|cvc|^pan$|last_?4|ccnum|cc_?number|expir|exp_?(month|year|date))/i;
-const CARD_VAL = /\b(?:\d[ -]?){12,18}\d\b/g;
-// Removes every card-like field and any long digit run that could be a card number. Keeps the Square link.
+// Card-ish keys only (exact names, any case, _ and - ignored), plus 13 to 19 digit runs that pass the Luhn check.
+const CARD_KEYS = new Set(['card', 'cardnumber', 'pan', 'cvv', 'cvc', 'cardlast4', 'last4']);
+const isCardKey = (k) => { const n = String(k).toLowerCase().replace(/[_-]/g, ''); return CARD_KEYS.has(n) || n.startsWith('exp'); };
+export function luhn(digits) {
+  let s = 0, alt = false;
+  for (let i = digits.length - 1; i >= 0; i--) { let d = digits.charCodeAt(i) - 48; if (alt) { d *= 2; if (d > 9) d -= 9; } s += d; alt = !alt; }
+  return s % 10 === 0;
+}
+const RUN = /(?<![\d])\d(?:[ -]?\d){12,18}(?![\d])/g;
 export function stripCards(v) {
   if (Array.isArray(v)) return v.map(stripCards);
   if (v && typeof v === 'object') {
     const o = {};
-    for (const [k, x] of Object.entries(v)) { if (CARD_KEY.test(k)) continue; o[k] = stripCards(x); }
+    for (const [k, x] of Object.entries(v)) { if (isCardKey(k)) continue; o[k] = stripCards(x); }
     return o;
   }
-  if (typeof v === 'string') return v.replace(CARD_VAL, (m) => (/^https?:/.test(v) ? m : '[removed]'));
+  if (typeof v === 'string' && !/^https?:\/\//.test(v)) return v.replace(RUN, (m) => { const d = m.replace(/[ -]/g, ''); return d.length >= 13 && d.length <= 19 && luhn(d) ? '[removed]' : m; });
   return v;
 }
 // Therapy clients: a lead keeps only its id, date and status. Never a name, contact, note or call detail.
@@ -129,13 +165,61 @@ export function stripTherapy(rec) {
   return r;
 }
 
+// ---------------------------------------------------------------- weekly approval cap (max 5 new items a Mon-Sun week)
+export function weekKey(ms) {
+  const f = new Intl.DateTimeFormat('en-US', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit', weekday: 'short' });
+  const p = Object.fromEntries(f.formatToParts(new Date(ms)).map((x) => [x.type, x.value]));
+  const back = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].indexOf(p.weekday);
+  return new Date(Date.UTC(+p.year, +p.month - 1, +p.day) - back * 864e5).toISOString().slice(0, 10);
+}
+const LISTS = ['posts', 'replies', 'specials'];
+const needsOk = (list, x) => (list === 'specials' ? x && x.status === 'ready' : x && (!x.status || x.status === 'new' || x.status === 'ready'));
+function shownCount(rec, wk) { let n = 0; for (const l of LISTS) for (const x of arr(rec.approvals && rec.approvals[l])) if (x && x.shown_week === wk) n++; return n; }
+// Moves held items into view while this week has room. Returns true when something moved.
+export function release(rec, now) {
+  const held = arr(rec.held_approvals);
+  if (!held.length) return false;
+  const wk = weekKey(now);
+  let n = shownCount(rec, wk), moved = false;
+  const keep = [];
+  rec.approvals = rec.approvals || {};
+  for (const h of held) {
+    if (n < WEEK_CAP && LISTS.includes(h.list) && h.item) {
+      const list = arr(rec.approvals[h.list]);
+      if (!list.some((x) => String(x.id) === String(h.item.id))) list.push({ ...h.item, shown_week: wk });
+      rec.approvals[h.list] = list; n++; moved = true;
+    } else keep.push(h);
+  }
+  rec.held_approvals = keep;
+  return moved;
+}
+// Applies the cap to an incoming record's approvals (desk save). Items already shown keep their week.
+function capApprovals(old, incoming, now) {
+  const wk = weekKey(now);
+  const shown = {};
+  for (const l of LISTS) for (const x of arr(old && old.approvals && old.approvals[l])) if (x && x.shown_week) shown[l + ':' + x.id] = x.shown_week;
+  const lists = {}, cands = [];
+  for (const l of LISTS) {
+    lists[l] = [];
+    for (const x0 of arr(incoming[l])) {
+      const x = { ...x0 };
+      if (shown[l + ':' + x.id]) { x.shown_week = shown[l + ':' + x.id]; lists[l].push(x); }
+      else if (needsOk(l, x)) cands.push({ list: l, item: x });
+      else lists[l].push(x);
+    }
+  }
+  const rec = { approvals: lists, held_approvals: cands };
+  release(rec, now);
+  return rec;
+}
+
 // The client's view (data.json). Only what the record holds; nothing made up.
-export function view(rec, role, acts, token) {
-  const { tokens, email, ...pub } = rec;
+export function view(rec, role, token) {
+  const { tokens, email, held_approvals, ...pub } = rec;
   const r = stripCards(stripTherapy(pub));
   const therapy = r.kind === 'therapy';
   const out = {
-    name: r.business_name || '', kind: r.kind || 'trade', role, updated: r.updated || '', now: new Date().toISOString(),
+    name: r.business_name || '', kind: r.kind || 'trade', role, updated: r.updated || '', now: new Date(Date.now()).toISOString(),
     link: `${SITE}/app/${token}/`, contact: INTERNAL_TO,
     wins: r.wins || null, since: r.since || null, visits: r.visits || null, feed: arr(r.feed), reports: arr(r.reports),
     coming: arr(r.coming), approvals: { posts: arr(r.approvals && r.approvals.posts), replies: arr(r.approvals && r.approvals.replies), specials: arr(r.approvals && r.approvals.specials) },
@@ -145,7 +229,7 @@ export function view(rec, role, acts, token) {
   };
   if (therapy) {
     const leads = arr(r.leads);
-    const d0 = new Date(), month = d0.toISOString().slice(0, 7);
+    const d0 = new Date(Date.now()), month = d0.toISOString().slice(0, 7);
     const lastMonth = new Date(Date.UTC(d0.getUTCFullYear(), d0.getUTCMonth() - 1, 15)).toISOString().slice(0, 7);
     const inq = r.inquiries && typeof r.inquiries === 'object' ? r.inquiries : null;
     out.inquiries = inq && typeof inq.this_month === 'number' ? { this_month: inq.this_month, last_month: typeof inq.last_month === 'number' ? inq.last_month : undefined }
@@ -156,11 +240,9 @@ export function view(rec, role, acts, token) {
   }
   if (role === 'owner') {
     out.billing = r.billing ? cleanBilling(r.billing) : null;
-    const st = rec.tokens && rec.tokens.staff;
+    const st = tokens && tokens.staff;
     out.staff = st ? { name: str(st.name, 120), on: true, link: `${SITE}/app/${st.token}/` } : null;
   }
-  // Show recent pending actions so the screen matches what the client just did.
-  out.recent = acts.slice(-30).filter((a) => !a.undone).map((a) => ({ id: a.id, kind: a.kind, at: a.at, item: a.data && a.data.item, reply: a.reply ? { status: a.reply.status, at: a.reply.at } : null }));
   return out;
 }
 function cleanBilling(b) {
@@ -171,22 +253,27 @@ function cleanBilling(b) {
   o.past = arr(o.past).map((p) => ({ date: p.date, amount: p.amount, receipt_url: /^https:\/\//.test(String(p.receipt_url || '')) ? p.receipt_url : '' }));
   return stripCards(o);
 }
-const arr = (x) => (Array.isArray(x) ? x : []);
 
 // ---------------------------------------------------------------- actions (B38)
 async function readJson(req, max) {
+  const cl = Number(req.headers.get('content-length') || 0);
+  if (cl > max) return { err: json({ ok: false, error: 'too big' }, 413) };
   const raw = await req.text();
   if (raw.length > max) return { err: json({ ok: false, error: 'too big' }, 413) };
   try { return { b: JSON.parse(raw) }; } catch { return { err: json({ ok: false, error: 'bad json' }, 400) }; }
 }
 
-async function action(req, env, now = Date.now()) {
-  const { b, err } = await readJson(req, 30 * 1024 * 1024);
+async function action(req, env) {
+  const now = Date.now();
+  const { b, err } = await readJson(req, BODY_MAX);
   if (err) return err;
   const token = String(b.token || '');
   if (!TOKEN.test(token)) return json({ ok: false, error: 'bad link' }, 400);
   const t = await getTok(env, token);
   if (!t) return json({ ok: false, error: 'unknown link' }, 404);
+  const hour = new Date(now).toISOString().slice(0, 13);
+  const used = Number((await env.KV.get(`rl:${token}:${hour}`)) || 0);
+  if (used >= RATE_MAX) return json({ ok: false, error: 'too many', message: "You've sent a lot in the last hour. Please wait a little and try again, or email rickey@getbookedoutsolutions.com." }, 429);
   const rec = await getRec(env, t.cid);
   if (!rec) return json({ ok: false, error: 'unknown link' }, 404);
   const kind = String(b.kind || '');
@@ -195,23 +282,22 @@ async function action(req, env, now = Date.now()) {
   if (TRADE_ONLY.has(kind) && rec.kind === 'therapy') return json({ ok: false, error: 'not for this account' }, 403);
   const v = validate(kind, b.data || {}, rec);
   if (v.error) return json({ ok: false, error: v.error }, 400);
+  await env.KV.put(`rl:${token}:${hour}`, String(used + 1), { expirationTtl: 60 * 60 * 2 });
   const at = new Date(now).toISOString();
-  const a = { id: 'a' + now.toString(36) + rand(4), cid: rec.id, kind, data: v.data, at, by: t.role, status: 'pending' };
+  const aid = 'a' + now.toString(36).padStart(9, '0') + rand(4);
+  const due = now + SEND_AFTER;
+  const a = { id: aid, cid: rec.id, kind, data: v.data, at, by: t.role, status: 'pending', qkey: `q:${pad13(due)}:${rec.id}:${aid}` };
   if (kind === 'rating' && v.data.stars && v.data.stars <= 3) a.flag = true;
   if (kind === 'photos') {
     a.data.count = v.photos.length;
-    for (let i = 0; i < v.photos.length; i++) await putJ(env, `photo:${a.id}:${i}`, v.photos[i], { expirationTtl: 60 * 60 * 24 * 180 });
+    for (let i = 0; i < v.photos.length; i++) await putJ(env, `photo:${aid}:${i}`, v.photos[i], { expirationTtl: 60 * 60 * 24 * 180 });
   }
-  const res = { ok: true, id: a.id, undo_ms: UNDO_MS, undo_until: new Date(now + UNDO_MS).toISOString() };
+  const res = { ok: true, id: aid, undo_ms: UNDO_MS, undo_until: new Date(now + UNDO_MS).toISOString() };
   a.undo = await apply(env, rec, a, res);
   rec.updated = at;
   await putJ(env, 'client:' + rec.id, rec);
-  const acts = await getActs(env, rec.id);
-  acts.push(a);
-  await putJ(env, 'acts:' + rec.id, acts.slice(-1000));
-  const q = await getJ(env, 'queue', []);
-  q.push({ t: 'act', cid: rec.id, aid: a.id, at: now });
-  await putJ(env, 'queue', q);
+  await putJ(env, `act:${rec.id}:${aid}`, a);   // the action's own key: the source of truth
+  await env.KV.put(a.qkey, '1');                 // its own queue key
   if (a.flag) res.flag = true;
   return json(res);
 }
@@ -240,7 +326,7 @@ export function validate(kind, d, rec) {
       return { data: { item, text } };
     }
     case 'special': {
-      if (d.item) { // approve or change a special we built
+      if (d.item) {
         if (!okItem || !findItem(ap.specials, item)) return { error: 'unknown item' };
         const decision = d.decision === 'change' ? 'change' : 'approve';
         if (decision === 'change' && !text) return { error: 'please say what to change' };
@@ -303,50 +389,58 @@ export function validate(kind, d, rec) {
   return { error: 'unknown action' };
 }
 
-// Applies an action to the record now (so the screen matches), and returns how to put it back on Undo.
+// Keeps the newest KEEP rows of a list in the record; older rows go to an archive key.
+async function capList(env, rec, field) {
+  const l = arr(rec[field]);
+  if (l.length <= KEEP) return;
+  await putJ(env, `arch:${rec.id}:${field}:${new Date(Date.now()).toISOString()}`, l.slice(KEEP));
+  rec[field] = l.slice(0, KEEP);
+}
+
+// Applies an action to the record now (so the screen matches) and returns how to undo ONLY this action:
+//   {list, id, prev}  put this one item back as it was      {list, remove}  take out the row this action added
+//   {path, value}     a single value (vacation, business, billing request, staff link)
 async function apply(env, rec, a, res) {
   const d = a.data, undo = [];
-  const keep = (path) => undo.push({ path, value: JSON.parse(JSON.stringify(getPath(rec, path) ?? null)) });
   const ap = (rec.approvals = rec.approvals || {});
+  const one = (list, id, change) => {
+    const L = list.split('.').reduce((x, k) => x && x[k], rec);
+    const it = findItem(L, id);
+    if (!it) return;
+    undo.push({ list, id: String(id), prev: JSON.parse(JSON.stringify(it)) });
+    Object.assign(it, change);
+  };
+  const keep = (path) => undo.push({ path, value: JSON.parse(JSON.stringify(getPath(rec, path) ?? null)) });
   switch (a.kind) {
     case 'message':
-      keep('correspondence');
       rec.correspondence = [{ id: a.id, date: a.at, dir: 'in', subject: 'Message from the app', text: d.text }, ...arr(rec.correspondence)];
+      undo.push({ list: 'correspondence', remove: a.id });
+      await capList(env, rec, 'correspondence');
       break;
     case 'priority':
-      keep('priorities');
       rec.priorities = [{ id: a.id, date: a.at, text: d.text, status: 'received' }, ...arr(rec.priorities)];
+      undo.push({ list: 'priorities', remove: a.id });
+      await capList(env, rec, 'priorities');
       break;
-    case 'approve_post': case 'change_post': case 'approve_reply': case 'change_reply': {
-      const key = a.kind.endsWith('post') ? 'posts' : 'replies';
-      keep('approvals.' + key);
-      ap[key] = arr(ap[key]).map((x) => (String(x.id) === d.item ? { ...x, status: a.kind.startsWith('approve') ? 'approved' : 'change', change: d.text || undefined } : x));
+    case 'approve_post': case 'change_post': case 'approve_reply': case 'change_reply':
+      one('approvals.' + (a.kind.endsWith('post') ? 'posts' : 'replies'), d.item, { status: a.kind.startsWith('approve') ? 'approved' : 'change', change: d.text || undefined });
       break;
-    }
     case 'special':
-      keep('approvals.specials');
-      if (d.item) ap.specials = arr(ap.specials).map((x) => (String(x.id) === d.item ? { ...x, status: d.decision === 'approve' ? 'approved' : 'change', change: d.text || undefined } : x));
-      else ap.specials = [...arr(ap.specials), { id: a.id, what: d.what, when: d.when, status: 'requested', date: a.at }];
+      if (d.item) one('approvals.specials', d.item, { status: d.decision === 'approve' ? 'approved' : 'change', change: d.text || undefined });
+      else { ap.specials = [...arr(ap.specials), { id: a.id, what: d.what, when: d.when, status: 'requested', date: a.at }]; undo.push({ list: 'approvals.specials', remove: a.id }); }
       break;
     case 'business_update':
       keep('business');
-      rec.business = { ...(rec.business || {}), pending: d, status: 'sent', sent_at: a.at };
+      rec.business = { ...(rec.business || {}), pending: { ...((rec.business && rec.business.pending) || {}), ...d }, status: 'sent', sent_at: a.at };
       break;
     case 'vacation':
       keep('vacation');
       rec.vacation = d.on;
       break;
-    case 'todo_done':
-      keep('todo');
-      rec.todo = arr(rec.todo).map((x) => (String(x.id) === d.item ? { ...x, done: true, done_at: a.at } : x));
-      break;
-    case 'addon_interest':
-      keep('addons');
-      rec.addons = arr(rec.addons).map((x) => (String(x.id) === d.item ? { ...x, interested: true } : x));
-      break;
+    case 'todo_done': one('todo', d.item, { done: true, done_at: a.at }); break;
+    case 'addon_interest': one('addons', d.item, { interested: true }); break;
     case 'lead_won': case 'lead_lost':
-      keep('leads');
-      rec.leads = arr(rec.leads).map((x) => (String(x.id) === d.item ? { ...x, status: a.kind === 'lead_won' ? 'won' : 'lost', amount: a.kind === 'lead_won' ? d.amount : undefined } : x));
+      one('leads', d.item, { status: a.kind === 'lead_won' ? 'won' : 'lost', amount: a.kind === 'lead_won' ? d.amount : undefined });
       break;
     case 'staff_link_add': {
       keep('tokens.staff');
@@ -377,30 +471,34 @@ async function apply(env, rec, a, res) {
 function getPath(o, path) { return path.split('.').reduce((x, k) => (x == null ? undefined : x[k]), o); }
 function setPath(o, path, v) { const ks = path.split('.'); let x = o; for (const k of ks.slice(0, -1)) { if (x[k] == null || typeof x[k] !== 'object') x[k] = {}; x = x[k]; } x[ks.at(-1)] = v; }
 
-async function undo(req, env, now = Date.now()) {
+async function undo(req, env) {
+  const now = Date.now();
   const { b, err } = await readJson(req, 4000);
   if (err) return err;
   const token = String(b.token || ''), id = String(b.id || '');
   if (!TOKEN.test(token)) return json({ ok: false, error: 'bad link' }, 400);
+  if (!/^a[a-z0-9]{6,40}$/.test(id)) return json({ ok: false, error: 'unknown action' }, 404);
   const t = await getTok(env, token);
   if (!t) return json({ ok: false, error: 'unknown link' }, 404);
-  const acts = await getActs(env, t.cid);
-  const a = acts.find((x) => x.id === id);
+  const akey = `act:${t.cid}:${id}`;
+  const a = await getJ(env, akey);
   if (!a) return json({ ok: false, error: 'unknown action' }, 404);
   if (a.undone) return json({ ok: true, undone: true });
   if (a.status !== 'pending' || now - Date.parse(a.at) > UNDO_MS + UNDO_GRACE) return json({ ok: false, error: 'too late to undo' }, 409);
+  await env.KV.delete(a.qkey); // first, so the cron can never pick it up
   const rec = await getRec(env, t.cid);
   for (const u of a.undo || []) {
-    if (u.path) setPath(rec, u.path, u.value);
+    if (u.list) {
+      const L = arr(getPath(rec, u.list));
+      setPath(rec, u.list, u.remove ? L.filter((x) => String(x.id) !== u.remove) : L.map((x) => (String(x.id) === u.id ? u.prev : x)));
+    } else if (u.path) setPath(rec, u.path, u.value);
     if (u.tok) await env.KV.delete('tok:' + u.tok);
     if (u.retok) await putJ(env, 'tok:' + u.retok, { cid: rec.id, role: 'staff' });
   }
   if (a.kind === 'photos') for (let i = 0; i < (a.data.count || 0); i++) await env.KV.delete(`photo:${a.id}:${i}`);
   await putJ(env, 'client:' + rec.id, rec);
   a.undone = true; a.status = 'undone'; a.undone_at = new Date(now).toISOString();
-  await putJ(env, 'acts:' + t.cid, acts);
-  const q = (await getJ(env, 'queue', [])).filter((x) => x.aid !== id);
-  await putJ(env, 'queue', q);
+  await putJ(env, akey, a);
   return json({ ok: true, undone: true });
 }
 
@@ -409,7 +507,7 @@ export function internalEmail(rec, a) {
   const kind = LABEL[a.kind] || a.kind;
   const subject = (SUBJECT_PREFIX + `${oneLine(rec.business_name || rec.id)} - ${kind}`).slice(0, 200);
   const d = a.data || {};
-  const lines = [`${rec.business_name} (${rec.id}, ${rec.kind}) sent this from the Booked Out app.`, `What: ${kind}`, `When: ${fmtTime(a.at)}`, `From: ${a.by === 'staff' ? 'office manager link' : 'owner link'}`, ''];
+  const lines = [`${oneLine(rec.business_name)} (${rec.id}, ${rec.kind}) sent this from the Booked Out app.`, `What: ${kind}`, `When: ${fmtTime(a.at)}`, `From: ${a.by === 'staff' ? 'office manager link' : 'owner link'}`, ''];
   const detail = { ...d };
   if (d.item) {
     const src = { approve_post: 'approvals.posts', change_post: 'approvals.posts', approve_reply: 'approvals.replies', change_reply: 'approvals.replies', special: 'approvals.specials', todo_done: 'todo', addon_interest: 'addons', lead_won: 'leads', lead_lost: 'leads' }[a.kind];
@@ -425,50 +523,52 @@ export function internalEmail(rec, a) {
 }
 const oneLine = (s) => String(s || '').replace(/[\r\n]+/g, ' ').trim();
 function fmtTime(iso) { try { return new Date(iso).toLocaleString('en-US', { timeZone: TZ, weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }); } catch { return iso; } }
-
-function lostEmail(rec) {
-  return { from: 'Rickey Hallor <rickey@getbookedoutsolutions.com>', to: rec.email, subject: 'Your Booked Out app link',
+const EMAIL = /^[^\s@<>",;]+@[^\s@<>",;]+\.[^\s@<>",;]+$/;
+export function lostEmail(rec) {
+  const to = String(rec.email || '').replace(/[\r\n]+/g, '').trim();
+  if (!EMAIL.test(to)) return null;
+  return { from: 'Rickey Hallor <rickey@getbookedoutsolutions.com>', to, subject: 'Your Booked Out app link',
     text: [`Hi,`, '', `Here is your private link to the Booked Out app for ${oneLine(rec.business_name)}:`, `${SITE}/app/${rec.tokens.owner}/`, '',
       'Keep it private: anyone with the link can see your page.', '', 'Rickey Hallor', 'Booked Out Solutions'].join('\n') };
 }
 
+// The cron. Reads only the queue keys that are due. Writes only per-item keys: never a shared list.
+// Nothing due = nothing written.
 export async function tick(env, now = Date.now(), f) {
-  const q = await getJ(env, 'queue', []);
-  const keepQ = [], done = [];
   const live = isLive(env);
-  const actsCache = {};
-  const loadActs = async (cid) => (actsCache[cid] = actsCache[cid] || (await getActs(env, cid)));
-  for (const it of q) {
-    if (now - it.at < SEND_AFTER) { keepQ.push(it); continue; }
-    const rec = await getRec(env, it.cid);
-    if (!rec) continue;
-    if (it.t === 'lost') {
-      if (!live || rec.test || !rec.email || !rec.tokens) { done.push({ lost: rec.id, would_send: true }); continue; }
-      const r = await sendMail(env, lostEmail(rec), f);
-      if (!r.ok) { it.tries = (it.tries || 0) + 1; await problem(env, `lost link email for ${rec.id}: ${r.error}`); if (it.tries < 50) keepQ.push(it); }
+  const keys = await listKeys(env, 'q:');
+  const done = [];
+  for (const key of keys) {
+    const parts = key.split(':');
+    const due = Number(parts[1]);
+    if (!(due <= now)) break; // keys sort by due time
+    if (parts[2] === 'lost') {
+      const rec = await getRec(env, parts[3]);
+      if (!rec || !live || rec.test) { await env.KV.delete(key); done.push({ lost: parts[3], would_send: true }); continue; }
+      const m = lostEmail(rec);
+      if (!m) { await problem(env, `lost link for ${rec.id}: no valid email on file`); await env.KV.delete(key); continue; }
+      const r = await sendMail(env, m, f);
+      if (r.ok) { await env.KV.delete(key); done.push({ lost: rec.id, sent: true }); }
+      else await problem(env, `lost link email for ${rec.id}: ${r.error}`); // the key stays: tried again next tick
       continue;
     }
-    const acts = await loadActs(it.cid);
-    const a = acts.find((x) => x.id === it.aid);
-    if (!a || a.undone) continue;
+    const cid = parts[2], aid = parts[3], akey = `act:${cid}:${aid}`;
+    const a = await getJ(env, akey); // re-read right before sending
+    if (!a) { await problem(env, `queued action ${cid}/${aid} is missing from the activity log`); await env.KV.delete(key); continue; }
+    if (a.undone || (a.mail && (a.mail.state === 'sent' || a.mail.state === 'would_send'))) { await env.KV.delete(key); continue; }
+    const rec = await getRec(env, cid);
+    if (!rec) { await problem(env, `queued action ${cid}/${aid}: client record missing`); await env.KV.delete(key); continue; }
     const m = internalEmail(rec, a);
-    if (!live) { a.status = 'saved'; a.mail = { state: 'would_send', at: new Date(now).toISOString(), to: m.to, subject: m.subject }; done.push(a.id); continue; }
+    const at = new Date(now).toISOString();
+    if (!live) {
+      a.status = 'saved'; a.mail = { state: 'would_send', at, to: m.to, subject: m.subject };
+      await putJ(env, akey, a); await env.KV.delete(key); done.push(aid); continue;
+    }
     const r = await sendMail(env, m, f);
-    if (r.ok) { a.status = 'saved'; a.mail = { state: 'sent', at: new Date(now).toISOString(), to: m.to, subject: m.subject, id: r.id || '' }; done.push(a.id); }
-    else { a.mail = { state: 'failed', tries: (a.mail && a.mail.tries || 0) + 1, error: r.error, to: m.to, subject: m.subject }; keepQ.push(it); await problem(env, `${rec.id} ${a.id} ${a.kind}: ${r.error}`); }
+    if (r.ok) { a.status = 'saved'; a.mail = { state: 'sent', at, to: m.to, subject: m.subject, id: r.id || '' }; await putJ(env, akey, a); await env.KV.delete(key); done.push(aid); }
+    else { a.mail = { state: 'failed', tries: ((a.mail && a.mail.tries) || 0) + 1, error: r.error, to: m.to, subject: m.subject }; await putJ(env, akey, a); await problem(env, `${cid} ${aid} ${a.kind}: ${r.error}`); }
   }
-  for (const [cid, acts] of Object.entries(actsCache)) await putJ(env, 'acts:' + cid, acts);
-  // Keep anything queued while this tick ran.
-  const latest = await getJ(env, 'queue', []);
-  const seen = new Set(q.map((x) => x.aid || ('lost:' + x.cid + x.at)));
-  for (const x of latest) if (!seen.has(x.aid || ('lost:' + x.cid + x.at))) keepQ.push(x);
-  await putJ(env, 'queue', keepQ);
-  return { done, queued: keepQ.length };
-}
-async function problem(env, text) {
-  const p = await getJ(env, 'problems', []);
-  p.push({ at: new Date().toISOString(), text: String(text).slice(0, 300) });
-  await putJ(env, 'problems', p.slice(-100));
+  return { done };
 }
 
 const GMAIL_TOKEN = 'https://oauth2.googleapis.com/token';
@@ -477,7 +577,7 @@ const b64u = (s) => b64(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/
 const b64 = (s) => { const by = new TextEncoder().encode(s); let bin = ''; for (const x of by) bin += String.fromCharCode(x); return btoa(bin); };
 export function mime(m) {
   const hdr = (v) => ((v = String(v).replace(/[\r\n]+/g, ' ')) && /^[\x20-\x7e]*$/.test(v) ? v : `=?UTF-8?B?${b64(v)}?=`);
-  return [`From: ${m.from}`, `To: ${m.to}`, `Subject: ${hdr(m.subject)}`, 'MIME-Version: 1.0',
+  return [`From: ${hdr(m.from)}`, `To: ${String(m.to).replace(/[\r\n]+/g, '')}`, `Subject: ${hdr(m.subject)}`, 'MIME-Version: 1.0',
     'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', b64(m.text)].join('\r\n');
 }
 // Gmail API on our own Workspace mailbox (same OAuth client as the free report worker, gmail.send scope). Never throws.
@@ -503,28 +603,28 @@ async function lostLink(req, env) {
   if (err) return err;
   const email = str(b.email, 200).toLowerCase();
   const same = json({ ok: true, message: "If that email is on file, we'll send your link in a few minutes. Not there? Email rickey@getbookedoutsolutions.com." });
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return json({ ok: false, error: 'please type your email' }, 400);
+  if (!EMAIL.test(email)) return json({ ok: false, error: 'please type your email' }, 400);
   const cid = await env.KV.get('email:' + email);
   if (!cid) return same;
-  const day = new Date().toISOString().slice(0, 10);
+  const day = new Date(Date.now()).toISOString().slice(0, 10);
   const n = Number((await env.KV.get(`lostrate:${email}:${day}`)) || 0);
   if (n >= 3) return same;
   await env.KV.put(`lostrate:${email}:${day}`, String(n + 1), { expirationTtl: 60 * 60 * 48 });
-  const q = await getJ(env, 'queue', []);
-  q.push({ t: 'lost', cid, at: Date.now() - SEND_AFTER });
-  await putJ(env, 'queue', q);
+  await env.KV.put(`q:${pad13(Date.now())}:lost:${cid}:${rand(3)}`, '1');
   return same;
 }
 
 // ---------------------------------------------------------------- desk (B13, B42, B41)
-function deskKey(env, k) { return env.STATUS_KEY && safeEq(k, env.STATUS_KEY); }
+function deskKey(env, req, u, b) {
+  const k = req.headers.get('x-desk-key') || (b && b.k) || u.searchParams.get('k');
+  return !!env.STATUS_KEY && safeEq(k, env.STATUS_KEY);
+}
 
 async function desk(req, u, env) {
   const p = u.pathname;
   let b = {};
   if (req.method === 'POST') { const r = await readJson(req, 2 * 1024 * 1024); if (r.err) return r.err; b = r.b || {}; }
-  const k = b.k || u.searchParams.get('k');
-  if (!deskKey(env, k)) return json({ ok: false, error: 'forbidden' }, 403);
+  if (!deskKey(env, req, u, b)) return json({ ok: false, error: 'forbidden' }, 403);
   if (p === '/api/app/desk/record' && req.method === 'POST') return await putRecord(env, b.record);
   if (p === '/api/app/desk/reply' && req.method === 'POST') return await reply(env, b);
   if (p === '/api/app/desk/reset' && req.method === 'POST') return await reset(env, String(b.id || ''));
@@ -553,67 +653,86 @@ async function desk(req, u, env) {
 }
 
 // Upsert a record. Tokens are never taken from the desk; the first save makes the owner link.
+// New approval items go through the weekly cap (5 a Mon-Sun week); extras wait in held_approvals for next week.
 export async function putRecord(env, input) {
   if (!input || typeof input !== 'object') return json({ ok: false, error: 'no record' }, 400);
   const id = String(input.id || '');
   if (!CID.test(id)) return json({ ok: false, error: 'bad id' }, 400);
   if (!['trade', 'therapy', 'own'].includes(input.kind)) return json({ ok: false, error: 'kind must be trade, therapy or own' }, 400);
   if (!str(input.business_name, 200)) return json({ ok: false, error: 'business_name needed' }, 400);
+  const now = Date.now();
   const old = await getRec(env, id);
-  const { tokens, ...rest } = input;
+  const { tokens, held_approvals, ...rest } = input;
   let rec = stripTherapy(stripCards({ ...(old || {}), ...rest }));
+  if (rest.approvals && typeof rest.approvals === 'object') {
+    const c = capApprovals(old, rest.approvals, now);
+    rec.approvals = c.approvals; rec.held_approvals = c.held_approvals;
+  } else { rec.held_approvals = arr(old && old.held_approvals); release(rec, now); }
   rec.tokens = (old && old.tokens) || {};
   if (!rec.tokens.owner) { rec.tokens.owner = newToken(); await putJ(env, 'tok:' + rec.tokens.owner, { cid: id, role: 'owner' }); }
-  rec.updated = new Date().toISOString();
+  rec.updated = new Date(now).toISOString();
+  await capList(env, rec, 'correspondence');
+  await capList(env, rec, 'priorities');
   if (old && old.email && old.email !== rec.email) await env.KV.delete('email:' + String(old.email).toLowerCase());
   if (rec.email) await env.KV.put('email:' + String(rec.email).toLowerCase(), id);
   await putJ(env, 'client:' + id, rec);
   const list = await getJ(env, 'clients', []);
   if (!list.includes(id)) { list.push(id); await putJ(env, 'clients', list); }
-  return json({ ok: true, id, link: `${SITE}/app/${rec.tokens.owner}/`, install: `${SITE}/app/${rec.tokens.owner}/install` });
+  return json({ ok: true, id, link: `${SITE}/app/${rec.tokens.owner}/`, install: `${SITE}/app/${rec.tokens.owner}/install`, held: rec.held_approvals.length });
 }
 
 async function reply(env, b) {
   const id = String(b.id || ''), aid = String(b.action || '');
+  if (!CID.test(id) || !/^a[a-z0-9]{6,40}$/.test(aid)) return json({ ok: false, error: 'bad id' }, 400);
   const rec = await getRec(env, id);
   if (!rec) return json({ ok: false, error: 'unknown client' }, 404);
-  const acts = await getActs(env, id);
-  const a = acts.find((x) => x.id === aid);
+  const akey = `act:${id}:${aid}`;
+  const a = await getJ(env, akey);
   if (!a) return json({ ok: false, error: 'unknown action' }, 404);
   const text = str(b.text, 8000);
   const st = ['received', 'planned', 'done'].includes(b.status) ? b.status : 'done';
-  const at = new Date().toISOString();
+  const at = new Date(Date.now()).toISOString();
   a.reply = { at, text, status: st };
-  if (text) rec.correspondence = [{ id: 'r' + Date.now().toString(36), date: at, dir: 'out', subject: b.subject ? str(b.subject, 200) : 'Re: ' + (LABEL[a.kind] || a.kind), text }, ...arr(rec.correspondence)];
+  if (text) rec.correspondence = [{ id: 'r' + Date.now().toString(36) + rand(2), date: at, dir: 'out', subject: b.subject ? str(b.subject, 200) : 'Re: ' + (LABEL[a.kind] || a.kind), text }, ...arr(rec.correspondence)];
   if (a.kind === 'priority') rec.priorities = arr(rec.priorities).map((x) => (x.id === a.id ? { ...x, status: st } : x));
   if (a.kind === 'business_update' && st === 'done' && rec.business) {
     rec.business = { ...rec.business, ...(rec.business.pending || {}), status: 'done', done_at: at };
     delete rec.business.pending;
   }
-  if (a.kind === 'special' && !a.data.item) rec.approvals.specials = arr(rec.approvals.specials).map((x) => (x.id === a.id ? { ...x, status: st === 'done' ? 'building' : 'requested' } : x));
+  if (a.kind === 'special' && !a.data.item && rec.approvals) rec.approvals.specials = arr(rec.approvals.specials).map((x) => (x.id === a.id ? { ...x, status: st === 'done' ? 'building' : 'requested' } : x));
   if ((a.kind === 'pause_request' || a.kind === 'cancel_request') && rec.billing_request) rec.billing_request.status = st;
   rec.updated = at;
+  await capList(env, rec, 'correspondence');
   await putJ(env, 'client:' + id, rec);
-  await putJ(env, 'acts:' + id, acts);
+  await putJ(env, akey, a);
   return json({ ok: true });
 }
 
+// New owner link and, if there is one, a new office manager link. Old links stop at once.
 export async function reset(env, id) {
   const rec = await getRec(env, id);
   if (!rec) return json({ ok: false, error: 'unknown client' }, 404);
-  const old = rec.tokens && rec.tokens.owner;
-  if (old) await env.KV.delete('tok:' + old);
+  rec.tokens = rec.tokens || {};
+  if (rec.tokens.owner) await env.KV.delete('tok:' + rec.tokens.owner);
   const nt = newToken();
-  rec.tokens = { ...(rec.tokens || {}), owner: nt };
+  rec.tokens.owner = nt;
   await putJ(env, 'tok:' + nt, { cid: id, role: 'owner' });
+  let staff = '';
+  if (rec.tokens.staff) {
+    await env.KV.delete('tok:' + rec.tokens.staff.token);
+    const st = newToken();
+    rec.tokens.staff = { ...rec.tokens.staff, token: st, reset: new Date(Date.now()).toISOString() };
+    await putJ(env, 'tok:' + st, { cid: id, role: 'staff' });
+    staff = `${SITE}/app/${st}/`;
+  }
   await putJ(env, 'client:' + id, rec);
-  return json({ ok: true, id, link: `${SITE}/app/${nt}/` });
+  return json({ ok: true, id, link: `${SITE}/app/${nt}/`, staff_link: staff || undefined });
 }
 
 // Monthly recap (B41): text and the Results deep link. Only numbers the record holds.
 export function recap(rec, month) {
   const w = rec.wins || {};
-  const m = month || w.month || new Date().toISOString().slice(0, 7);
+  const m = month || w.month || new Date(Date.now()).toISOString().slice(0, 7);
   const label = new Date(m + '-15T12:00:00Z').toLocaleString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' });
   const link = `${SITE}/app/${rec.tokens.owner}/#results/wins`;
   const rows = [];
@@ -633,14 +752,14 @@ export function businessDue(iso) {
   let guard = 0;
   while (left > 0 && guard++ < 500) {
     const wd = new Date(t).toLocaleString('en-US', { timeZone: TZ, weekday: 'short' });
-    const next = t + H;
     if (wd !== 'Sat' && wd !== 'Sun') left--;
-    t = next;
+    t += H;
   }
   return t;
 }
-async function status(u, env, now = Date.now()) {
-  if (!deskKey(env, u.searchParams.get('k'))) return json({ ok: false, error: 'forbidden' }, 403);
+async function status(req, u, env) {
+  const now = Date.now();
+  if (!deskKey(env, req, u, null)) return json({ ok: false, error: 'forbidden' }, 403);
   const ids = await getJ(env, 'clients', []);
   const waiting = [], low = [];
   for (const id of ids) {
@@ -652,7 +771,10 @@ async function status(u, env, now = Date.now()) {
       if (a.flag) low.push({ ...row, replied: !!a.reply, flag: true });
     }
   }
-  return json({ ok: true, live: isLive(env), now: new Date(now).toISOString(), waiting, low_ratings: low, problems: await getJ(env, 'problems', []), queue: (await getJ(env, 'queue', [])).length });
+  const pk = (await listKeys(env, 'problem:')).slice(-100);
+  const problems = (await Promise.all(pk.map((k) => getJ(env, k)))).filter(Boolean);
+  const queue = (await listKeys(env, 'q:')).length;
+  return json({ ok: true, live: isLive(env), now: new Date(now).toISOString(), waiting, low_ratings: low, problems, queue });
 }
 
 // ---------------------------------------------------------------- pages
@@ -668,6 +790,8 @@ export function manifest(token) {
     ],
   };
 }
+// Strict: no inline script, no inline style attributes, only our own files (post pictures may come from https).
+export const CSP = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' https: data: blob:; media-src 'self' https:; font-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
 function head(title, token) {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -693,7 +817,7 @@ export function shell(rec, token, role) {
 </head><body>
 <div id="loading" class="loading" role="status"><img src="/assets/clientapp/logo.svg" alt="" width="96" height="96"><p class="brand">Booked Out</p><p class="biz">${esc(name)}</p><p class="muted">Loading your app...</p></div>
 <div id="app" hidden></div>
-<noscript><p style="padding:1rem">Please turn on JavaScript to use the Booked Out app, or email rickey@getbookedoutsolutions.com.</p></noscript>
+<noscript><p class="nojs">Please turn on JavaScript to use the Booked Out app, or email rickey@getbookedoutsolutions.com.</p></noscript>
 </body></html>`;
 }
 export function installPage(rec, token) {
@@ -708,7 +832,7 @@ export function installPage(rec, token) {
 <div id="how"></div>
 <p><a class="btn ghost" href="/app/${token}/">Open the app here instead</a></p>
 </main>
-<footer class="foot">Questions? <a href="mailto:rickey@getbookedoutsolutions.com">rickey@getbookedoutsolutions.com</a></footer>
+<footer class="foot"><a href="mailto:rickey@getbookedoutsolutions.com">rickey@getbookedoutsolutions.com</a></footer>
 </body></html>`;
 }
 function lostPage() {
@@ -723,7 +847,7 @@ function lostPage() {
 <button class="btn" type="submit">Email me my link</button></form>
 <p id="msg" role="status" class="note"></p>
 </main>
-<footer class="foot">Questions? <a href="mailto:rickey@getbookedoutsolutions.com">rickey@getbookedoutsolutions.com</a></footer>
+<footer class="foot"><a href="mailto:rickey@getbookedoutsolutions.com">rickey@getbookedoutsolutions.com</a></footer>
 </body></html>`;
 }
 function gonePage() {
@@ -731,19 +855,20 @@ function gonePage() {
 <header class="pagehead"><img src="/assets/clientapp/logo.svg" alt="Booked Out logo" width="48" height="48"><div><p class="brand">Booked Out</p></div></header>
 <main class="install"><h1>This link isn't working</h1><p class="lead">Links can change. Get your newest link by email.</p>
 <p><a class="btn" href="/app/lost/">Email me my link</a></p></main>
-<footer class="foot">Questions? <a href="mailto:rickey@getbookedoutsolutions.com">rickey@getbookedoutsolutions.com</a></footer>
+<footer class="foot"><a href="mailto:rickey@getbookedoutsolutions.com">rickey@getbookedoutsolutions.com</a></footer>
 </body></html>`;
 }
 function html(body, s = 200) {
   return new Response(body, { status: s, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache',
-    'x-robots-tag': 'noindex, nofollow', 'referrer-policy': 'no-referrer', 'x-frame-options': 'DENY', 'x-content-type-options': 'nosniff' } });
+    'content-security-policy': CSP, 'x-robots-tag': 'noindex, nofollow', 'referrer-policy': 'no-referrer', 'x-frame-options': 'DENY', 'x-content-type-options': 'nosniff' } });
 }
 function json(o, s = 200) {
-  return new Response(JSON.stringify(o), { status: s, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', 'x-robots-tag': 'noindex', 'referrer-policy': 'no-referrer' } });
+  return new Response(JSON.stringify(o), { status: s, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', 'x-robots-tag': 'noindex', 'referrer-policy': 'no-referrer', 'x-content-type-options': 'nosniff' } });
 }
 
 // ---------------------------------------------------------------- service worker (B12, B40)
-// App files: cache first (versioned). The app page and data.json: network first with a 4 s limit, then the last copy.
+// App files: cache first (versioned). The app page and data.json: network first with a 4 s limit, then the last copy
+// (marked x-bo-offline so the app says "no signal, showing your last info").
 export const SW = `/* Booked Out app service worker */
 const V='bo-app-${ASSET_V}';
 const FILES=['/assets/clientapp/app.css?v=${ASSET_V}','/assets/clientapp/app.js?v=${ASSET_V}','/assets/clientapp/logo.svg','/assets/clientapp/icon-192.png','/fonts/instrument-sans.woff2','/assets/fonts/brico-800.woff2'];

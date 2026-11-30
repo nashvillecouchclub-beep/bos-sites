@@ -29,7 +29,9 @@ const act = async (env, token, kind, data = {}) => { const r = await post(env, '
 const sends = () => calls.filter((c) => c.url.includes('messages/send'));
 const decode = (c) => { const raw = JSON.parse(c.init.body).raw.replace(/-/g, '+').replace(/_/g, '/'); return Buffer.from(raw, 'base64').toString('utf8'); };
 const bodyOf = (mimeText) => Buffer.from(mimeText.split('\r\n\r\n').slice(1).join(''), 'base64').toString('utf8');
-const acts = async (env, cid) => JSON.parse(await env.KV.get('acts:' + cid));
+const acts = (env, cid) => A.getActs(env, cid);
+const keysOf = (env, prefix) => [...env.KV.m.keys()].filter((k) => k.startsWith(prefix));
+const qLen = (env) => keysOf(env, 'q:').length;
 const rec = async (env, cid) => JSON.parse(await env.KV.get('client:' + cid));
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
 
@@ -66,7 +68,7 @@ await test('every action kind is accepted, saved pending, logged, and queued', a
   const log = await acts(env, 'test-plumbing');
   assert.equal(log.length, A.KINDS.length);
   assert.ok(log.every((a) => a.status === 'pending'));
-  assert.equal(JSON.parse(await env.KV.get('queue')).length, A.KINDS.length);
+  assert.equal(qLen(env), A.KINDS.length);
   const r = await rec(env, 'test-plumbing');
   assert.equal(r.vacation, true);
   assert.equal(r.approvals.posts.find((p) => p.id === 'P1').status, 'approved');
@@ -98,7 +100,7 @@ await test('cron emails after 10 s, exact subject prefix, only to rickey@getbook
   assert.ok(calls.every((c) => c.url.startsWith('https://oauth2.googleapis.com/') || c.url.startsWith('https://gmail.googleapis.com/')));
   const log = await acts(env, 'test-plumbing');
   assert.ok(log.every((a) => a.mail && a.mail.state === 'sent' && a.mail.to === A.INTERNAL_TO));
-  assert.equal(JSON.parse(await env.KV.get('queue')).length, 0);
+  assert.equal(qLen(env), 0);
   await A.tick(env, Date.now(), fakeFetch);
   assert.equal(sends().length, A.KINDS.length, 'never sent twice');
 });
@@ -148,11 +150,11 @@ await test('a failed send stays queued, goes on the problems list, and is retrie
   await act(env, TRADE, 'message', { text: 'retry me' });
   clock += 15000;
   await A.tick(env, Date.now(), fakeFetch);
-  assert.equal(JSON.parse(await env.KV.get('queue')).length, 1);
-  assert.equal(JSON.parse(await env.KV.get('problems')).length, 1);
+  assert.equal(qLen(env), 1);
+  assert.equal(keysOf(env, 'problem:').length, 1);
   sendStatus = 200; clock += 60000;
   await A.tick(env, Date.now(), fakeFetch);
-  assert.equal(JSON.parse(await env.KV.get('queue')).length, 0);
+  assert.equal(qLen(env), 0);
   assert.equal((await acts(env, 'test-plumbing'))[0].mail.state, 'sent');
 });
 
@@ -389,6 +391,181 @@ await test('data.json: staff list, recent actions, and nothing secret', async ()
   assert.equal(d.name, 'Test Plumbing Co'); assert.equal(d.role, 'owner');
   assert.ok(!txt.includes('"tokens"') && !txt.includes('owner@example.com'));
   assert.equal(d.leads[0].name, 'Sample Lead One', 'trade clients see their leads');
+});
+
+
+// ---------- checker round 1 (Dec 2): each defect has its own test
+await test('race: an action added while the cron is mid-send is kept in the log and emailed on the next tick', async () => {
+  const env = mkEnv({ LIVE: 'on' });
+  calls.length = 0;
+  const first = await act(env, TRADE, 'message', { text: 'first' });
+  clock += 13000;
+  let added = null;
+  const slowFetch = async (url, init) => {
+    if (String(url).includes('messages/send') && !added) added = await act(env, TRADE, 'priority', { text: 'added during the send' });
+    return fakeFetch(url, init);
+  };
+  await A.tick(env, Date.now(), slowFetch);
+  const log1 = await acts(env, 'test-plumbing');
+  assert.equal(log1.length, 2, 'both actions are in the log');
+  assert.equal(log1.find((a) => a.id === first.j.id).mail.state, 'sent');
+  assert.equal(log1.find((a) => a.id === added.j.id).status, 'pending');
+  assert.equal(qLen(env), 1, 'the new one is still queued');
+  clock += 13000;
+  await A.tick(env, Date.now(), fakeFetch);
+  assert.equal(sends().length, 2);
+  assert.ok((await acts(env, 'test-plumbing')).every((a) => a.mail.state === 'sent'));
+});
+
+await test('a queued action missing from the log is never dropped silently (problems list)', async () => {
+  const env = mkEnv({ LIVE: 'on' });
+  const a = await act(env, TRADE, 'message', { text: 'x' });
+  env.KV.m.delete(`act:test-plumbing:${a.j.id}`);
+  clock += 13000;
+  await A.tick(env, Date.now(), fakeFetch);
+  const probs = keysOf(env, 'problem:').map((k) => JSON.parse(env.KV.m.get(k)).text);
+  assert.ok(probs.some((t) => t.includes(a.j.id) && /missing/.test(t)), probs.join('|'));
+  const st = await (await get(env, '/api/app/status?k=desk-key')).json();
+  assert.equal(st.problems.length, 1);
+});
+
+await test('cron writes nothing when nothing is due', async () => {
+  const env = mkEnv({ LIVE: 'on' });
+  await act(env, TRADE, 'message', { text: 'not due yet' });
+  let writes = 0;
+  const put = env.KV.put.bind(env.KV), del = env.KV.delete.bind(env.KV);
+  env.KV.put = async (...x) => { writes++; return put(...x); };
+  env.KV.delete = async (...x) => { writes++; return del(...x); };
+  await A.tick(env, Date.now(), fakeFetch);
+  assert.equal(writes, 0);
+});
+
+await test('undo puts back only that one item (undoing P1 keeps P2 approved)', async () => {
+  const env = mkEnv();
+  await act(env, TRADE, 'approve_post', { item: 'P2' });
+  const p1 = await act(env, TRADE, 'approve_post', { item: 'P1' });
+  await act(env, TRADE, 'todo_done', { item: 'T2' });
+  const t3 = await act(env, TRADE, 'todo_done', { item: 'T3' });
+  const m1 = await act(env, TRADE, 'message', { text: 'one' });
+  await act(env, TRADE, 'message', { text: 'two' });
+  clock += 2000;
+  for (const id of [p1.j.id, t3.j.id, m1.j.id]) assert.equal((await post(env, '/api/app/undo', { token: TRADE, id })).status, 200);
+  const r = await rec(env, 'test-plumbing');
+  assert.equal(r.approvals.posts.find((p) => p.id === 'P1').status, 'new');
+  assert.equal(r.approvals.posts.find((p) => p.id === 'P2').status, 'approved');
+  assert.equal(r.todo.find((t) => t.id === 'T2').done, true);
+  assert.notEqual(r.todo.find((t) => t.id === 'T3').done, true);
+  assert.ok(r.correspondence.some((c) => c.text === 'two') && !r.correspondence.some((c) => c.text === 'one'));
+});
+
+await test('weekly cap: at most 5 approval items a Mon-Sun week, extras held and released next week', async () => {
+  const env = mkEnv();
+  clock = Date.parse('2026-12-08T16:00:00Z'); // Tue Dec 8
+  const fx = await rec(env, 'test-plumbing');
+  fx.approvals = { posts: Array.from({ length: 6 }, (_, i) => ({ id: 'W' + i, title: 'Post ' + i, text: 't', status: 'new' })),
+    replies: [{ id: 'R9', review: 'r', reply: 'y', status: 'new' }, { id: 'R8', review: 'r', reply: 'y', status: 'approved' }], specials: [] };
+  const pr = await (await post(env, '/api/app/desk/record', { k: 'desk-key', record: fx })).json();
+  assert.equal(pr.held, 2);
+  const shown = async () => { const d = await (await get(env, `/app/${TRADE}/data.json`)).json(); return d.approvals.posts.length + d.approvals.replies.filter((x) => x.status !== 'approved').length; };
+  assert.equal(await shown(), 5);
+  const d = await (await get(env, `/app/${TRADE}/data.json`)).text();
+  assert.ok(!d.includes('held_approvals'));
+  await post(env, '/api/app/desk/record', { k: 'desk-key', record: { ...fx } }); // the desk saves again the same week
+  assert.equal(await shown(), 5);
+  clock = Date.parse('2026-12-13T23:00:00Z'); // Sun Dec 13, 5 pm Central: same week
+  assert.equal(await shown(), 5);
+  clock = Date.parse('2026-12-14T16:00:00Z'); // Mon Dec 14: next week
+  assert.equal(await shown(), 7);
+  assert.equal((await rec(env, 'test-plumbing')).held_approvals.length, 0);
+  assert.equal(A.weekKey(Date.parse('2026-12-14T05:30:00Z')), '2026-12-07', 'Sun 11:30 pm Central is still last week');
+});
+
+await test('app pages carry a strict CSP and have no inline script or inline style', async () => {
+  const env = mkEnv();
+  for (const p of [`/app/${TRADE}/`, `/app/${TRADE}/install`, '/app/lost/', '/app/' + 'f'.repeat(40) + '/']) {
+    const r = await get(env, p);
+    const csp = r.headers.get('content-security-policy') || '';
+    assert.match(csp, /script-src 'self'(;|$)/, p); assert.match(csp, /style-src 'self'(;|$)/, p);
+    assert.match(csp, /object-src 'none'/); assert.match(csp, /frame-ancestors 'none'/); assert.ok(!/unsafe/.test(csp));
+    const h = await r.text();
+    for (const m of h.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/g)) assert.ok(/\bsrc=/.test(m[1]) || /type="application\/json"/.test(m[1]), 'inline script in ' + p);
+    assert.ok(!/\sstyle=/.test(h), 'style attribute in ' + p);
+  }
+});
+
+await test('rate limit: 30 actions per link per hour, then a friendly message', async () => {
+  const env = mkEnv();
+  clock = Date.parse('2026-12-02T15:05:00Z');
+  for (let i = 0; i < 30; i++) assert.equal((await act(env, TRADE, 'message', { text: 'm' + i })).status, 200);
+  const r = await act(env, TRADE, 'message', { text: 'one too many' });
+  assert.equal(r.status, 429); assert.match(r.j.message, /wait a little/);
+  assert.equal((await act(env, THER, 'message', { text: 'other link is fine' })).status, 200);
+  clock = Date.parse('2026-12-02T16:01:00Z');
+  assert.equal((await act(env, TRADE, 'message', { text: 'next hour' })).status, 200);
+});
+
+await test('body size checked from content-length before reading (6 MB)', async () => {
+  const env = mkEnv();
+  let read = false;
+  const big = new Request(S + '/api/app/action', { method: 'POST', headers: { 'content-length': String(7 * 1024 * 1024) }, body: 'x' });
+  Object.defineProperty(big, 'text', { value: async () => { read = true; return '{}'; } });
+  const r2 = await W.fetch(big, env, ctx);
+  assert.equal(r2.status, 413);
+  assert.equal(read, false);
+});
+
+await test('desk key accepted in the x-desk-key header (query and body still work)', async () => {
+  const env = mkEnv();
+  assert.equal((await W.fetch(new Request(S + '/api/app/status', { headers: { 'x-desk-key': 'desk-key' } }), env, ctx)).status, 200);
+  assert.equal((await W.fetch(new Request(S + '/api/app/status', { headers: { 'x-desk-key': 'nope' } }), env, ctx)).status, 403);
+  assert.equal((await W.fetch(new Request(S + '/api/app/desk/clients', { headers: { 'x-desk-key': 'desk-key' } }), env, ctx)).status, 200);
+});
+
+await test('lost-link email: CR/LF can never reach the To header', async () => {
+  assert.equal(A.lostEmail({ email: 'a@example.com\r\nBcc: x@evil.test', business_name: 'X', tokens: { owner: 'a'.repeat(40) } }), null);
+  const m = A.lostEmail({ email: 'ok@example.com\n', business_name: 'X', tokens: { owner: 'a'.repeat(40) } });
+  assert.equal(m.to, 'ok@example.com');
+  assert.ok(!/\r\nBcc/.test(A.mime({ from: 'a', to: 'b@example.com\r\nBcc: c', subject: 's', text: 't' })));
+});
+
+await test('Emails and Priorities: the record keeps the newest 200, older go to archive keys', async () => {
+  const env = mkEnv();
+  const fx = await rec(env, 'test-plumbing');
+  fx.correspondence = Array.from({ length: 250 }, (_, i) => ({ id: 'c' + i, date: '2026-01-01', dir: 'out', subject: 's', text: 't' + i }));
+  await post(env, '/api/app/desk/record', { k: 'desk-key', record: fx });
+  assert.equal((await rec(env, 'test-plumbing')).correspondence.length, 200);
+  const arch = keysOf(env, 'arch:test-plumbing:correspondence:');
+  assert.equal(arch.length, 1); assert.equal(JSON.parse(env.KV.m.get(arch[0])).length, 50);
+  await act(env, TRADE, 'message', { text: 'newest' });
+  const r = await rec(env, 'test-plumbing');
+  assert.equal(r.correspondence.length, 200); assert.equal(r.correspondence[0].text, 'newest');
+});
+
+await test('desk reset also gives the office manager a new link and kills the old one', async () => {
+  const env = mkEnv();
+  const add = await act(env, TRADE, 'staff_link_add', { name: 'Sample Manager' });
+  const old = add.j.staff_link.match(/\/app\/([a-f0-9]+)\//)[1];
+  const r = await (await post(env, '/api/app/desk/reset', { k: 'desk-key', id: 'test-plumbing' })).json();
+  const nst = r.staff_link.match(/\/app\/([a-f0-9]+)\//)[1];
+  assert.notEqual(nst, old);
+  assert.equal((await get(env, `/app/${old}/`)).status, 404);
+  const d = await (await get(env, `/app/${nst}/data.json`)).json();
+  assert.equal(d.role, 'staff');
+});
+
+await test('card stripping: exact card keys and Luhn-valid 13-19 digit runs only', async () => {
+  const out = A.stripCards({ card: 'x', card_number: '1', cardNumber: '2', pan: '3', cvv: '4', CVC: '5', exp_month: 1, expiry: '12/30', business_card: 'keep me',
+    order: 'order 1234567890123456 ok', luhn: 'pay 4111-1111-1111-1111 now', phone: '+1 615 555 0100', iso: '2026-11-30T14:05:00Z' });
+  assert.deepEqual(Object.keys(out).sort(), ['business_card', 'iso', 'luhn', 'order', 'phone']);
+  assert.equal(out.order, 'order 1234567890123456 ok', 'not Luhn-valid, so kept');
+  assert.equal(out.luhn, 'pay [removed] now');
+  assert.equal(out.phone, '+1 615 555 0100');
+});
+
+await test('data.json gives the record\'s own updated time', async () => {
+  const env = mkEnv();
+  const d = await (await get(env, `/app/${TRADE}/data.json`)).json();
+  assert.equal(d.updated, '2026-11-30T14:05:00Z');
 });
 
 Date.now = realNow;
