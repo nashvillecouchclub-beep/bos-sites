@@ -28,17 +28,25 @@ def read_time(text, base=1.4, wps=3.0, lo=2.6, hi=6.5):
 
 
 def timeline(s):
+    # optional pace (Nov 29, short Reels 15-30 s): {"base": 1.0, "wps": 3.4, "cta": 3.6}
+    pace = s.get('pace') or {}
+    pb, pw = pace.get('base'), pace.get('wps')
+    def rt(text, base=1.4, wps=3.0, lo=2.6, hi=6.5):
+        return read_time(text, pb if pb is not None else base, pw or wps, lo, hi)
     beats, t = [], 0.0
     def add(kind, dur, **kw):
         nonlocal t
         beats.append(dict(kind=kind, t0=round(t, 2), t1=round(t + dur, 2), **kw)); t += dur
-    add('hook', max(3.4, read_time(s['hook'], 1.8)), text=s['hook'], kicker=s.get('kicker', ''))
-    if s.get('problem'): add('problem', read_time(s['problem']), text=s['problem'])
+    add('hook', max(pace.get('hook', 3.4), rt(s['hook'], 1.8)), text=s['hook'], kicker=s.get('kicker', ''))
+    if s.get('problem'): add('problem', rt(s['problem']), text=s['problem'])
     for i, st in enumerate(s['steps'][:3]):
-        add('step', read_time(st['big'] + ' ' + st.get('small', ''), 1.6), n=i + 1, big=st['big'], small=st.get('small', ''))
-    if s.get('example'): add('example', read_time(s['example'], 1.8, 3.2), text=s['example'])
-    if s.get('mistake'): add('problem', read_time(s['mistake']), text=s['mistake'], label='The common mistake')
-    add('cta', 4.6, **s['cta'])
+        add('step', rt(st['big'] + ' ' + st.get('small', ''), 1.6), n=i + 1, big=st['big'], small=st.get('small', ''))
+    if s.get('example'): add('example', rt(s['example'], 1.8, 3.2), text=s['example'])
+    if s.get('mistake'): add('problem', rt(s['mistake']), text=s['mistake'], label='The common mistake')
+    if s.get('comment'):
+        c = s['comment']
+        add('comment', rt(c['ask'] + ' ' + c.get('answers', ''), 1.4), ask=c['ask'], answers=c.get('answers', ''))
+    add('cta', pace.get('cta', 4.6), **s['cta'])
     return beats, t
 
 
@@ -86,6 +94,7 @@ BASE_CSS = """
 .cta{align-items:center;text-align:center}.cta svg{width:180px;height:180px;margin-bottom:50px}
 .cta .l1{font-size:64px;line-height:1.15}.cta .l2{font-size:104px;line-height:1.05;margin:26px 0 40px}
 .cta .url{font-size:46px;font-weight:600;padding:22px 40px;border-radius:999px}
+.answers{display:flex;flex-wrap:wrap;gap:24px;margin-top:56px}.ans{font-size:52px;font-weight:800;padding:20px 38px;border-radius:999px;letter-spacing:1px}
 .progress{position:absolute;left:90px;right:90px;top:250px;height:6px;border-radius:3px;background:rgba(127,127,127,.25);overflow:hidden}
 .progress i{display:block;height:100%;width:0}
 .sweep{position:absolute;top:-20%;width:300px;height:140%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.10),transparent);transform:rotate(18deg)}
@@ -104,13 +113,15 @@ function render(t){
   const sw = document.querySelector('.sweep'); sw.style.left = (((t % 7) / 7) * 1800 - 500) + 'px';
   B.forEach((b, i) => {
     const el = document.getElementById('b' + i);
-    const inP = ease((t - b.t0) / 0.55), outP = ease((t - (b.t1 - 0.4)) / 0.4);
+    const inP = ease((t - b.t0) / (i === 0 ? 0.2 : 0.55)), outP = ease((t - (b.t1 - 0.4)) / 0.4);
     const last = i === B.length - 1;
     let op = (t < b.t0 || t > b.t1 + (last ? 99 : 0)) ? 0 : inP * (last ? 1 : 1 - outP);
     el.style.opacity = op;
     el.style.transform = `translateY(${(1 - inP) * 70 - (last ? 0 : outP * 60)}px)`;
     el.style.filter = `blur(${(1 - inP) * 10}px)`;
-    el.querySelectorAll('.w').forEach((w, k) => { const p = ease((t - b.t0 - 0.12*k) / 0.45);
+    el.querySelectorAll('.ans').forEach((a, k) => { const p = ease((t - b.t0 - 0.5 - 0.18*k) / 0.35);
+      a.style.opacity = p; a.style.transform = `scale(${0.6 + 0.4*p})`; });
+    el.querySelectorAll('.w').forEach((w, k) => { const p = ease((t - b.t0 - (i === 0 ? 0.08 : 0.12)*k) / (i === 0 ? 0.3 : 0.45));
       w.style.opacity = p; w.style.transform = `translateY(${(1-p)*50}px)`; });
     const n = el.querySelector('.stepnum'); if (n) { const p = ease((t - b.t0) / 0.35); n.style.transform = `scale(${0.4 + 0.6*p + 0.08*Math.sin(Math.min(1,(t-b.t0)/0.5)*Math.PI)})`; }
     const sm = el.querySelector('.stepsmall'); if (sm) { const p = ease((t - b.t0 - 0.5) / 0.5); sm.style.opacity = p; }
@@ -139,6 +150,9 @@ def build_html(bid, s, beats, total):
                      f'<div class="stepsmall muted">{q(bt["small"])}</div>')
         elif k == 'example':
             inner = f'<div class="example panel"><span class="say accent">TRY SAYING</span>“{q(bt["text"])}”</div>'
+        elif k == 'comment':
+            inner = (f'<div class="label accent">Comment below</div><div class="display problem">{q(bt["ask"])}</div>'
+                     + (f'<div class="answers">' + ''.join(f'<span class="ans accentbg">{q(a.strip())}</span>' for a in bt['answers'].split('|') if a.strip()) + '</div>' if bt.get('answers') else ''))
         else:
             inner = (f'{logo}<div class="l1 muted">{q(bt["line1"])}</div><div class="display l2">{q(bt["line2"])}</div>'
                      f'<div class="url accentbg">{q(bt["url"])}</div>')
@@ -187,7 +201,8 @@ def render(bid, s, out):
     meta = {'brand': bid, 'seconds': total, 'frames': n, 'fps': FPS, 'w': W, 'h': H, 'fonts_loaded': loaded,
             'captions_burned': True, 'captions_note': 'no voice-over; every word is on screen, timed for reading',
             'ends_with_cta': beats[-1]['kind'] == 'cta', 'cta_url': s['cta']['url'], 'music': f"original, made in code ({THEMES[bid]['mood']})",
-            'shows_person_as_real': False, 'ai_person': False, 'target_seconds': [20, 40], 'beats': beats}
+            'shows_person_as_real': False, 'ai_person': False, 'target_seconds': s.get('target_seconds', [20, 40]),
+            'comment_prompt': (s.get('comment') or {}).get('ask', ''), 'beats': beats}
     json.dump(meta, open(out.replace('.mp4', '.meta.json'), 'w'), indent=1)
     return out, meta
 
