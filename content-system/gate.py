@@ -302,6 +302,12 @@ def _check_video(path, brand):
     if not meta.get('captions_burned'): errs.append('captions not burned in')
     if not meta.get('ends_with_cta'): errs.append('video does not end with the call to action')
     if meta.get('shows_person_as_real'): errs.append('video shows an AI person as real')
+    sz = meta.get('safe_zone')   # FIX 1 Nov 29: every text/logo/button box inside x 120-900, y 270-1150 on every frame
+    if not sz: errs.append('video has no safe-zone measurement (re-render with the studio)')
+    else:
+        e = sz.get('extent', {})
+        if not sz.get('ok') or e.get('x0', 0) < 120 or e.get('x1', 9999) > 900 or e.get('y0', 0) < 270 or e.get('y1', 9999) > 1150:
+            errs.append(f"video text or button outside the safe zone x 120-900, y 270-1150 (measured {e})")
     if os.path.getsize(path) > 100 * 1024 * 1024: errs.append('video file too big for upload')
     return errs
 

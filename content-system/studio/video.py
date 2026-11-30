@@ -11,7 +11,9 @@ script.json (the content machine writes it):
 
 No voice-over (Rickey rejected the free voices; paid voices need his OK), so every word is on screen: the words ARE the
 captions, timed for reading (about 3 words a second plus 1.2 s). Nothing fake: no people, no made-up jobs or results.
-Text stays inside the Reels/Shorts safe area (top 14% and bottom 22% kept clear of words).
+Safe zone (FIX 1, Nov 29): every text, logo and button box stays inside x 120-900, y 270-1150 on every frame, clear of
+the top 14%, the bottom caption area and the Reels/Shorts like/comment buttons on the right. Each beat auto-shrinks to fit,
+the long link wraps after the slash if it must, and the render measures every frame and refuses to finish out of bounds.
 """
 import json, os, sys, re, html, subprocess, asyncio, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -21,6 +23,11 @@ sys.path.insert(0, HERE)
 import music, cards
 
 W, H, FPS = 1080, 1920, 30
+SAFE = dict(x0=120, x1=900, y0=270, y1=1150)   # Reels/Shorts safe zone for every text/logo/button box
+
+
+def out_of_zone(b, z=SAFE):
+    return b['x0'] < z['x0'] - .5 or b['x1'] > z['x1'] + .5 or b['y0'] < z['y0'] - .5 or b['y1'] > z['y1'] + .5
 
 
 def read_time(text, base=1.4, wps=3.0, lo=2.6, hi=6.5):
@@ -80,22 +87,23 @@ BASE_CSS = """
 *{margin:0;padding:0;box-sizing:border-box}html,body{width:1080px;height:1920px;overflow:hidden}
 .layer{position:absolute;inset:0}.glow{position:absolute;border-radius:50%;filter:blur(40px)}
 .glowA{width:1100px;height:1100px}.glowB{width:1300px;height:1300px}
-.beat{position:absolute;left:90px;right:90px;top:300px;bottom:430px;display:flex;flex-direction:column;justify-content:center;opacity:0}
-.brand{position:absolute;top:150px;left:90px;right:90px;display:flex;align-items:center;gap:18px;font-size:34px;font-weight:600}
-.brand svg{width:64px;height:64px}.brand .tip{margin-left:auto;font-size:30px;letter-spacing:3px;border:2px solid currentColor;padding:8px 20px;border-radius:999px;opacity:.9}
-.kicker{font-size:36px;letter-spacing:6px;font-weight:700;margin-bottom:30px}
-.hook{font-size:132px;line-height:1.02}.hook .w{display:inline-block;margin-right:.22em}
-.problem{font-size:76px;line-height:1.12}
-.label{font-size:34px;letter-spacing:5px;font-weight:700;margin-bottom:26px;text-transform:uppercase}
-.stepnum{width:150px;height:150px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:84px;font-weight:800;margin-bottom:44px}
-.stepbig{font-size:104px;line-height:1.04}.stepsmall{font-size:50px;line-height:1.25;margin-top:34px}
-.example{border-radius:36px;padding:60px 56px;font-size:60px;line-height:1.3}
-.example .say{font-size:32px;letter-spacing:5px;font-weight:700;margin-bottom:24px;display:block}
-.cta{align-items:center;text-align:center}.cta svg{width:180px;height:180px;margin-bottom:50px}
-.cta .l1{font-size:64px;line-height:1.15}.cta .l2{font-size:104px;line-height:1.05;margin:26px 0 40px}
-.cta .url{font-size:46px;font-weight:600;padding:22px 40px;border-radius:999px}
-.answers{display:flex;flex-wrap:wrap;gap:24px;margin-top:56px}.ans{font-size:52px;font-weight:800;padding:20px 38px;border-radius:999px;letter-spacing:1px}
-.progress{position:absolute;left:90px;right:90px;top:250px;height:6px;border-radius:3px;background:rgba(127,127,127,.25);overflow:hidden}
+.beat{position:absolute;left:120px;right:180px;top:420px;bottom:850px;display:flex;flex-direction:column;justify-content:center;opacity:0;--k:1}
+/* beat box 420-1070 tall, 120-900 wide: leaves room for the 70 px slide-in and 60 px slide-out inside the 270-1150 safe zone */
+.brand{position:absolute;top:286px;left:120px;right:180px;display:flex;align-items:center;gap:18px;font-size:34px;font-weight:600}
+.brand svg{width:60px;height:60px;flex:none}.brand .tip{margin-left:auto;font-size:28px;letter-spacing:3px;border:2px solid currentColor;padding:8px 20px;border-radius:999px;opacity:.9}
+.kicker{font-size:calc(36px*var(--k));letter-spacing:6px;font-weight:700;margin-bottom:30px}
+.hook{font-size:calc(116px*var(--k));line-height:1.02}.hook .w{display:inline-block;margin-right:.22em}
+.problem{font-size:calc(70px*var(--k));line-height:1.12}
+.label{font-size:calc(34px*var(--k));letter-spacing:5px;font-weight:700;margin-bottom:calc(26px*var(--k));text-transform:uppercase}
+.stepnum{width:calc(140px*var(--k));height:calc(140px*var(--k));border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:calc(78px*var(--k));font-weight:800;margin-bottom:calc(40px*var(--k));transform-origin:left center;flex:none}
+.stepbig{font-size:calc(96px*var(--k));line-height:1.04}.stepsmall{font-size:calc(48px*var(--k));line-height:1.25;margin-top:calc(30px*var(--k))}
+.example{border-radius:36px;padding:calc(52px*var(--k)) calc(48px*var(--k));font-size:calc(56px*var(--k));line-height:1.3}
+.example .say{font-size:calc(32px*var(--k));letter-spacing:5px;font-weight:700;margin-bottom:24px;display:block}
+.cta{align-items:center;text-align:center}.cta svg{width:calc(150px*var(--k));height:calc(150px*var(--k));margin-bottom:calc(40px*var(--k));flex:none}
+.cta .l1{font-size:calc(58px*var(--k));line-height:1.15}.cta .l2{font-size:calc(96px*var(--k));line-height:1.05;margin:calc(24px*var(--k)) 0 calc(36px*var(--k))}
+.cta .url{font-size:var(--uf,40px);font-weight:600;padding:20px 32px;border-radius:44px;max-width:100%;line-height:1.2;white-space:nowrap}.cta .url.wrap{white-space:normal}
+.answers{display:flex;flex-wrap:wrap;gap:calc(22px*var(--k));margin-top:calc(50px*var(--k))}.ans{font-size:calc(48px*var(--k));font-weight:800;padding:calc(18px*var(--k)) calc(34px*var(--k));border-radius:999px;letter-spacing:1px}
+.progress{position:absolute;left:120px;right:180px;top:370px;height:6px;border-radius:3px;background:rgba(127,127,127,.25);overflow:hidden}
 .progress i{display:block;height:100%;width:0}
 .sweep{position:absolute;top:-20%;width:300px;height:140%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.10),transparent);transform:rotate(18deg)}
 .river{position:absolute;left:-100px;width:1280px;bottom:0;height:520px}
@@ -128,6 +136,43 @@ function render(t){
   });
 }
 window.render = render;
+// FIX 1: shrink each beat until it fits its box (nothing ever spills toward the edges or the bottom caption area)
+function fit(){
+  document.querySelectorAll('.beat').forEach(el => {
+    const u = el.querySelector('.url');
+    if (u) { let f = 40; u.style.setProperty('--uf', f + 'px');
+      const tw = () => { const g = document.createRange(); g.selectNodeContents(u); return g.getBoundingClientRect().width + 64; };  // text + side padding
+      while (tw() > el.clientWidth && f > 32) { f -= 1; u.style.setProperty('--uf', f + 'px'); }
+      if (tw() > el.clientWidth) { u.classList.add('wrap'); u.innerHTML = u.innerHTML.replace('/', '<br>/'); } }   // last resort: break cleanly before the slash
+    let k = 1;
+    const over = () => { const r = el.getBoundingClientRect(); let lo = 1e9, hi = -1e9, wd = 0;
+      [...el.children].forEach(c => { const b = c.getBoundingClientRect(); lo = Math.min(lo, b.top); hi = Math.max(hi, b.bottom); wd = Math.max(wd, c.scrollWidth - c.clientWidth); });
+      return (hi - lo) > el.clientHeight || wd > 1 || el.scrollWidth > el.clientWidth + 1; };
+    while (over() && k > 0.62) { k -= 0.02; el.style.setProperty('--k', k.toFixed(2)); }
+    el.dataset.k = k.toFixed(2);
+  });
+}
+// every visible text / logo / button box on this frame, in page pixels
+function boxes(){
+  const out = [];
+  const vis = e => { let o = 1; for (let n = e; n && n.nodeType === 1; n = n.parentElement) { const cs = getComputedStyle(n);
+      if (cs.display === 'none' || cs.visibility === 'hidden') return 0; o *= parseFloat(cs.opacity); } return o; };
+  const sel = '.brand, .brand > *, .progress, .beat *';
+  document.querySelectorAll(sel).forEach(e => {
+    if (e.closest('svg') && e.tagName.toLowerCase() !== 'svg') return;
+    const leafText = [...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim());
+    const isBox = leafText || e.tagName.toLowerCase() === 'svg' || /\b(url|ans|stepnum|tip|example|progress|answers)\b/.test(e.className.baseVal ?? e.className);
+    if (!isBox) return;
+    const o = vis(e); if (o < 0.02) return;
+    // text boxes use the text's own line boxes, so a wide block with short text is measured by its words
+    let rs = [];
+    if (leafText && !/\b(url|ans|stepnum|tip|example)\b/.test(e.className)) { const rg = document.createRange(); rg.selectNodeContents(e); rs = [...rg.getClientRects()]; }
+    if (!rs.length) rs = [e.getBoundingClientRect()];
+    rs.forEach(r => { if (r.width > 0 && r.height > 0) out.push({c: (e.className.baseVal ?? e.className) || e.tagName, x0: r.left, y0: r.top, x1: r.right, y1: r.bottom}); });
+  });
+  return out;
+}
+window.fit = fit; window.boxes = boxes;
 """
 
 
@@ -175,12 +220,20 @@ async def _frames(htmlpath, total, ff):
         await pg.goto('file://' + htmlpath)
         await pg.evaluate('document.fonts.ready')
         loaded = await pg.evaluate("[...document.fonts].some(f=>f.status==='loaded')")
+        await pg.evaluate('fit()')
+        ks = await pg.evaluate("[...document.querySelectorAll('.beat')].map(b => +b.dataset.k)")
         n = int(round(total * FPS))
+        ext = dict(x0=W, y0=H, x1=0, y1=0); bad = []
         for i in range(n):
             await pg.evaluate(f'render({i / FPS})')
-            ff.stdin.write(await pg.screenshot(type='jpeg', quality=92))
+            if ff: ff.stdin.write(await pg.screenshot(type='jpeg', quality=92))
+            for b in await pg.evaluate('boxes()'):
+                ext = dict(x0=min(ext['x0'], b['x0']), y0=min(ext['y0'], b['y0']), x1=max(ext['x1'], b['x1']), y1=max(ext['y1'], b['y1']))
+                if out_of_zone(b):
+                    bad.append(dict(t=round(i / FPS, 2), **{k: (round(v) if isinstance(v, float) else v) for k, v in b.items()}))
         await br.close()
-        return loaded, n
+        ext = {k: round(v) for k, v in ext.items()}
+        return loaded, n, dict(zone=SAFE, extent=ext, ok=not bad, outside=bad[:20], frames_checked=n, fit_scale=ks)
 
 
 def render(bid, s, out):
@@ -193,8 +246,10 @@ def render(bid, s, out):
     ff = subprocess.Popen(['ffmpeg', '-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', str(FPS), '-c:v', 'mjpeg', '-i', '-',
                            '-i', wav, '-c:v', 'libx264', '-preset', 'medium', '-crf', '21', '-pix_fmt', 'yuv420p',
                            '-c:a', 'aac', '-b:a', '160k', '-shortest', '-movflags', '+faststart', out], stdin=subprocess.PIPE)
-    loaded, n = asyncio.run(_frames(hp, total, ff))
+    loaded, n, safe = asyncio.run(_frames(hp, total, ff))
     ff.stdin.close(); ff.wait()
+    if not safe['ok']:
+        raise SystemExit(f"safe zone broken, not publishing: {safe['outside'][:3]}")
     # poster frame for the approval page and thumbnails
     poster = out.replace('.mp4', '.jpg')
     subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-ss', str(beats[0]['t1'] - 0.6), '-i', out, '-frames:v', '1', '-q:v', '3', poster])
@@ -202,10 +257,17 @@ def render(bid, s, out):
             'captions_burned': True, 'captions_note': 'no voice-over; every word is on screen, timed for reading',
             'ends_with_cta': beats[-1]['kind'] == 'cta', 'cta_url': s['cta']['url'], 'music': f"original, made in code ({THEMES[bid]['mood']})",
             'shows_person_as_real': False, 'ai_person': False, 'target_seconds': s.get('target_seconds', [20, 40]),
-            'comment_prompt': (s.get('comment') or {}).get('ask', ''), 'beats': beats}
+            'comment_prompt': (s.get('comment') or {}).get('ask', ''), 'safe_zone': safe, 'beats': beats}
     json.dump(meta, open(out.replace('.mp4', '.meta.json'), 'w'), indent=1)
     return out, meta
 
+
+def check_layout(bid, s):
+    """Measure every frame of a script's layout without encoding a video (used by the tests)."""
+    beats, total = timeline(s)
+    work = tempfile.mkdtemp(prefix='vidchk_')
+    hp = os.path.join(work, 'v.html'); open(hp, 'w').write(build_html(bid, s, beats, round(total, 2)))
+    return asyncio.run(_frames(hp, round(total, 2), None))[2]
 
 if __name__ == '__main__':
     o, m = render(sys.argv[1], json.load(open(sys.argv[2])), sys.argv[3])

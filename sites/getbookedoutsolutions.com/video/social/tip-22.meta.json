@@ -18,6 +18,32 @@
   30
  ],
  "comment_prompt": "With three options, which one do most people pick?",
+ "safe_zone": {
+  "zone": {
+   "x0": 120,
+   "x1": 900,
+   "y0": 270,
+   "y1": 1150
+  },
+  "extent": {
+   "x0": 120,
+   "y0": 286,
+   "x1": 900,
+   "y1": 1132
+  },
+  "ok": true,
+  "outside": [],
+  "frames_checked": 833,
+  "fit_scale": [
+   1,
+   1,
+   1,
+   1,
+   1,
+   1,
+   0.96
+  ]
+ },
  "beats": [
   {
    "kind": "hook",
