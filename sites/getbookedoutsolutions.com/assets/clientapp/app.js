@@ -341,7 +341,11 @@
   R['results/visits'] = function () {
     var v = D.visits; if (!v) return null;
     var b = [['website', 'Website visits'], ['google_views', 'Google profile views'], ['directory_views', 'Directory views'], ['inquiries', 'New inquiries']].filter(function (k) { return v[k[0]] && typeof v[k[0]].now === 'number'; })
-      .map(function (k) { return statCard(k[1], v[k[0]].now, v[k[0]].prev, v.meaning && v.meaning[k[0]]); });
+      .map(function (k) {
+        var n = v[k[0]].now, pv = v[k[0]].prev, nm = k[1].toLowerCase();
+        var m = (v.meaning && v.meaning[k[0]]) || (typeof pv !== 'number' ? '' : n > pv ? 'More ' + nm + ' than last month.' : n < pv ? 'Fewer ' + nm + ' than last month.' : 'The same as last month.');
+        return statCard(k[1], n, pv, m);
+      });
     return { title: 'Visits and views', back: '#results', body: '<p class="meta">This month</p>' + paged(b, 'Back|Next') };
   };
   R['results/week'] = function () {
