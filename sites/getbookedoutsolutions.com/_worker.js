@@ -12,11 +12,14 @@ const PROXY = [
   [/^\/api\/client-answer(\/|$)/, 'https://bookedout-answers.rickey-38a.workers.dev'],
   [/^\/api\/free-report(\/|$)/, 'https://bookedout-freereport.rickey-38a.workers.dev'],
   [/^\/r\//, 'https://bookedout-freereport.rickey-38a.workers.dev'],
+  // the Booked Out client app (Dec 2): one private link per client, its API and the desk
+  [/^\/app(\/|$)/, 'https://bookedout-clientapp.rickey-38a.workers.dev'],
+  [/^\/api\/app(\/|$)/, 'https://bookedout-clientapp.rickey-38a.workers.dev'],
 ];
 
 // Same rules as _headers, applied here too so they hold even if Pages skips _headers for a response.
-const NOINDEX = [/^\/price-/, /^\/first-shop-/, /^\/welcome(\.html)?$/, /^\/forms(\.html)?$/, /^\/c\//, /^\/api\//, /^\/r\//];
-const NOREF = [/^\/c\//, /^\/r\//];
+const NOINDEX = [/^\/price-/, /^\/first-shop-/, /^\/welcome(\.html)?$/, /^\/forms(\.html)?$/, /^\/c\//, /^\/api\//, /^\/r\//, /^\/app(\/|$)/, /^\/api\/app(\/|$)/];
+const NOREF = [/^\/c\//, /^\/r\//, /^\/app(\/|$)/, /^\/api\/app(\/|$)/];
 const HIDDEN = new Set(['/files.json', '/_worker.js', '/_headers', '/_redirects']);
 
 function withHeaders(res, path) {
