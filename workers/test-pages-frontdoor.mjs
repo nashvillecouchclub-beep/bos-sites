@@ -37,4 +37,38 @@ await test('normal pages are static, price pages noindex, home page indexable', 
 await test('files.json and _worker.js are hidden', async () => {
   for (const p of ['/files.json', '/_worker.js']) assert.equal((await W.fetch(new Request(S + p), env)).status, 404);
 });
+await test('client app pages, manifest, service worker, API and desk go to the clientapp worker, noindex and no-referrer', async () => {
+  const O = 'https://bookedout-clientapp.rickey-38a.workers.dev';
+  const t = '7e57000000000000000000000000000000000001';
+  for (const p of [`/app/${t}/`, `/app/${t}/manifest.webmanifest`, `/app/${t}/data.json`, `/app/${t}/install`, '/app/sw.js', '/app/lost/', '/app', '/api/app/ping', '/api/app/status?k=x', '/api/app/desk/actions?k=x']) {
+    const r = await W.fetch(new Request(S + p), env);
+    assert.equal(calls.at(-1).url, O + p, p);
+    assert.equal(r.headers.get('x-robots-tag'), 'noindex, nofollow', p);
+    assert.equal(r.headers.get('referrer-policy'), 'no-referrer', p);
+  }
+  const r = await W.fetch(new Request(S + '/api/app/action', { method: 'POST', body: '{"token":"t","kind":"message"}', headers: { 'content-type': 'application/json' } }), env);
+  assert.equal(r.status, 200); assert.equal(calls.at(-1).url, O + '/api/app/action');
+  assert.equal(new TextDecoder().decode(calls.at(-1).init.body), '{"token":"t","kind":"message"}');
+});
+await test('look-alike paths are not the app: /apple, /application, /api/apple stay static', async () => {
+  const n = calls.length;
+  for (const p of ['/apple', '/application.html', '/api/apple']) {
+    const r = await W.fetch(new Request(S + p), env);
+    if (p !== '/api/apple') assert.equal(await r.text(), 'page ' + p);
+  }
+  assert.equal(calls.length, n, 'no proxy calls');
+  const a = await W.fetch(new Request(S + '/assets/clientapp/app.js'), env);
+  assert.equal(await a.text(), 'page /assets/clientapp/app.js', 'app files are static on Pages');
+});
+await test('_routes.json sends /app and /app/* (and /api/* already) to the front door', async () => {
+  const fs = await import('node:fs');
+  const R = JSON.parse(fs.readFileSync(new URL('../sites/getbookedoutsolutions.com/_routes.json', import.meta.url), 'utf8'));
+  for (const p of ['/app', '/app/*', '/api/*']) assert.ok(R.include.includes(p), p);
+});
+await test('the visitor IP is forwarded as x-bo-client-ip and a faked copy is dropped', async () => {
+  await W.fetch(new Request(S + '/api/app/lost-link', { method: 'POST', body: '{}', headers: { 'cf-connecting-ip': '198.51.100.7', 'x-bo-client-ip': '1.2.3.4' } }), env);
+  assert.equal(calls.at(-1).init.headers.get('x-bo-client-ip'), '198.51.100.7');
+  await W.fetch(new Request(S + '/api/app/lost-link', { method: 'POST', body: '{}', headers: { 'x-bo-client-ip': '1.2.3.4' } }), env);
+  assert.equal(calls.at(-1).init.headers.get('x-bo-client-ip'), null);
+});
 console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

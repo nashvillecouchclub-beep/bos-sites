@@ -21,3 +21,6 @@
 /report/*
   X-Robots-Tag: noindex, nofollow
   Referrer-Policy: no-referrer
+/app/*
+  X-Robots-Tag: noindex, nofollow
+  Referrer-Policy: no-referrer

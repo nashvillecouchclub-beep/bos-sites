@@ -1,0 +1,98 @@
+{
+  "_note": "FAKE sample records for the Booked Out client app tests and the local preview (workers/clientapp-devserver.mjs). Not real people or real businesses (except NCC, which is our own business, with made-up sample numbers). Never load these into the live KV.",
+  "records": [
+    {
+      "id": "test-plumbing",
+      "test": true,
+      "business_name": "Test Plumbing Co",
+      "kind": "trade",
+      "email": "owner@example.com",
+      "tokens": { "owner": "7e57000000000000000000000000000000000001" },
+      "updated": "2026-11-30T14:05:00Z",
+      "wins": { "month": "2026-11", "reviews": 6, "leads": 14, "bookings": 9, "prev": { "reviews": 2, "leads": 11, "bookings": 9 } },
+      "since": { "start_date": "2026-10-06", "start": { "reviews": 18, "rank": 11 }, "now": { "reviews": 31, "rank": 4 }, "rank_term": "plumber near me" },
+      "visits": { "website": { "now": 412, "prev": 350 }, "google_views": { "now": 1890, "prev": 1702 }, "directory_views": { "now": 96, "prev": 104 }, "inquiries": { "now": 14, "prev": 11 } },
+      "feed": [
+        { "date": "2026-11-28", "text": "Posted 2 photos of your water heater job to Google." },
+        { "date": "2026-11-27", "text": "Replied to 3 new Google reviews." },
+        { "date": "2026-11-25", "text": "Fixed your hours on Bing and Apple Maps." },
+        { "date": "2026-11-24", "text": "Sent your November tips email to 212 past customers." }
+      ],
+      "leads": [
+        { "id": "L1", "date": "2026-11-29", "name": "Sample Lead One", "phone": "+15555550101", "email": "lead1@example.com", "note": "Leaking water heater, wants a quote this week.", "status": "new" },
+        { "id": "L2", "date": "2026-11-27", "name": "Sample Lead Two", "phone": "+15555550102", "note": "Kitchen drain slow.", "status": "won", "amount": 450 },
+        { "id": "L3", "date": "2026-11-22", "name": "Sample Lead Three", "phone": "+15555550103", "note": "Asked about a repipe.", "status": "lost" }
+      ],
+      "reports": [
+        { "date": "2026-11-01", "title": "October report", "url": "https://getbookedoutsolutions.com/report/sample-october/" },
+        { "date": "2026-10-06", "title": "Your free report (day 1)", "url": "https://getbookedoutsolutions.com/report/sample-day1/" }
+      ],
+      "coming": [
+        { "date": "2026-12-02", "kind": "post", "title": "Google post: winter pipe tips" },
+        { "date": "2026-12-04", "kind": "email", "title": "December email to past customers" },
+        { "date": "2026-12-09", "kind": "post", "title": "Facebook post: before and after drain job" }
+      ],
+      "approvals": {
+        "posts": [
+          { "id": "P1", "date": "2026-12-02", "title": "Winter pipe tips", "text": "Cold snap coming. Three quick ways to keep your pipes from freezing this week, from the team at Test Plumbing Co.", "status": "new" },
+          { "id": "P2", "date": "2026-12-09", "title": "Before and after", "text": "This kitchen drain was slow for months. Twenty minutes later it runs like new.", "status": "new" }
+        ],
+        "replies": [
+          { "id": "R1", "reviewer": "Sample Reviewer", "stars": 5, "review": "Fast and friendly, fixed our leak the same day.", "reply": "Thank you! We're glad we could get your leak fixed the same day.", "status": "new" }
+        ],
+        "specials": []
+      },
+      "special_options": ["$50 off a water heater install", "Free drain check with any repair", "Winter pipe check for $49"],
+      "correspondence": [
+        { "id": "c2", "date": "2026-11-26T15:10:00Z", "dir": "out", "subject": "Your hours are fixed", "text": "Hi! Your holiday hours are now the same on Google, Bing and Apple Maps. Nothing you need to do. Rickey" },
+        { "id": "c1", "date": "2026-11-25T13:00:00Z", "dir": "in", "subject": "Holiday hours", "text": "We're closed Thanksgiving Day and the day after." }
+      ],
+      "priorities": [ { "id": "pr1", "date": "2026-11-20T10:00:00Z", "text": "More water heater jobs before winter.", "status": "planned" } ],
+      "business": { "hours": "Mon to Fri 7 am to 6 pm, Sat 8 am to noon", "services": "Repairs, drains, water heaters, repipes", "holidays": "Closed Dec 25 and Jan 1", "area": "Sampletown and 20 miles around" },
+      "vacation": false,
+      "todo": [
+        { "id": "T1", "text": "Tap Allow on the Google page we sent", "done": true },
+        { "id": "T2", "text": "Send us 3 photos of your team or van", "done": false },
+        { "id": "T3", "text": "Pick your December special", "done": false }
+      ],
+      "paperwork": [ { "id": "W1", "title": "Business license renewal", "due": "2026-12-15" } ],
+      "billing": { "package": "Booked Out Monthly", "price": 297, "next_charge_date": "2026-12-05", "next_amount": 297, "paid_ahead_months": 0,
+        "card_last4": "4242", "note": "test card 4111 1111 1111 1111 should never show", "square_link": "https://square.link/u/SAMPLE",
+        "past": [ { "date": "2026-11-05", "amount": 297, "receipt_url": "https://squareup.com/receipt/preview/SAMPLE" } ] },
+      "addons": [ { "id": "A1", "title": "Short videos of your jobs", "text": "We turn your phone clips into short videos for Google and Facebook." } ],
+      "help": [ { "title": "How to approve a post", "url": "https://getbookedoutsolutions.com/help/", "kind": "guide" }, { "title": "Put the Booked Out app on your phone", "url": "https://getbookedoutsolutions.com/help/app_install/", "kind": "guide" }, { "title": "Sending us good job photos", "url": "https://getbookedoutsolutions.com/help/#photos", "kind": "video" } ]
+    },
+    {
+      "id": "test-therapy",
+      "test": true,
+      "business_name": "Test Counseling Practice",
+      "kind": "therapy",
+      "email": "therapist@example.com",
+      "tokens": { "owner": "7e57000000000000000000000000000000000002" },
+      "updated": "2026-11-30T14:05:00Z",
+      "wins": { "month": "2026-11", "reviews": 1, "leads": 5, "prev": { "reviews": 0, "leads": 3 } },
+      "visits": { "website": { "now": 220, "prev": 180 }, "directory_views": { "now": 140, "prev": 120 } },
+      "leads": [
+        { "id": "Q1", "date": "2026-11-28", "name": "Fake Inquirer A", "phone": "+15555550201", "email": "a@example.com", "note": "fake health detail that must never show" },
+        { "id": "Q2", "date": "2026-11-20", "name": "Fake Inquirer B", "phone": "+15555550202", "note": "fake call detail" }
+      ],
+      "feed": [ { "date": "2026-11-27", "text": "Updated your directory profile photo." } ],
+      "correspondence": [],
+      "priorities": [],
+      "todo": [],
+      "billing": { "package": "Booked Out Free Start", "free": true, "free_until": "2027-01-31" }
+    },
+    {
+      "id": "ncc",
+      "test": true,
+      "business_name": "Nashville Couch Club",
+      "kind": "own",
+      "email": "ncc-sample@example.com",
+      "tokens": { "owner": "7e57000000000000000000000000000000000003" },
+      "updated": "2026-11-30T14:05:00Z",
+      "wins": { "month": "2026-11", "leads": 8, "prev": { "leads": 6 } },
+      "feed": [ { "date": "2026-11-29", "text": "Listed 2 sample couches on Marketplace." } ],
+      "leads": [ { "id": "N1", "date": "2026-11-29", "name": "Sample Buyer", "phone": "+15555550301", "note": "Asked about the grey sectional.", "status": "new" } ]
+    }
+  ]
+}

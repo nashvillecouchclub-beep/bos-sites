@@ -11,3 +11,8 @@
 /api/free-report        https://bookedout-freereport.rickey-38a.workers.dev/api/free-report          200!
 /api/free-report/*      https://bookedout-freereport.rickey-38a.workers.dev/api/free-report/:splat   200!
 /r/*                    https://bookedout-freereport.rickey-38a.workers.dev/r/:splat                 200!
+
+# Booked Out client app (Dec 2) - served by the bookedout-clientapp worker, URL stays on our domain
+/app                    https://bookedout-clientapp.rickey-38a.workers.dev/app                       200!
+/app/*                  https://bookedout-clientapp.rickey-38a.workers.dev/app/:splat                200!
+/api/app/*              https://bookedout-clientapp.rickey-38a.workers.dev/api/app/:splat            200!
