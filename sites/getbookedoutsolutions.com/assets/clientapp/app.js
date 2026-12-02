@@ -500,7 +500,7 @@
       $('#thumbs').innerHTML = photos.map(function (p, i) { return /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(p) ? '<img src="' + p + '" alt="Photo ' + (i + 1) + '">' : ''; }).join('');
       $('#pbtns').innerHTML = photos.length
         ? '<button class="btn" type="submit">Send ' + photos.length + ' ' + plural(photos.length, 'photo', 'photos') + '</button>' + (photos.length < 5 ? '<button class="btn ghost" type="button" id="padd">Add another</button>' : '')
-        : '<button class="btn" type="button" id="ptake">' + ic('cam') + (th ? 'Take an office photo' : 'Take a photo') + '</button><button class="btn ghost" type="button" id="pchoose">Choose from my photos</button>';
+        : '<button class="btn" type="button" id="ptake">' + ic('cam') + (th ? 'Take an office or practice photo' : 'Take a photo') + '</button><button class="btn ghost" type="button" id="pchoose">Choose from my photos</button>';
       var t = $('#ptake'), c = $('#pchoose'), a = $('#padd');
       if (t) t.onclick = function () { $('#cam').click(); };
       if (c) c.onclick = function () { $('#pick').click(); };
