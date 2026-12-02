@@ -46,6 +46,8 @@ function png(w = 24, h = 24) {
 const PNG = path.join(OUT, 'c2-test-photo.png');
 fs.writeFileSync(PNG, png());
 
+// Safety: only run while the worker's LIVE switch is off, so no action email is really sent.
+{ const pj = await (await fetch(SITE + '/api/app/ping', { headers: { 'user-agent': UA } })).json(); if (pj.live !== false) { console.error('LIVE is on (or ping failed): this test only runs with LIVE off. Stopping.'); process.exit(2); } }
 const browser = await chromium.launch();
 const ctx = await browser.newContext(PHONE);
 
