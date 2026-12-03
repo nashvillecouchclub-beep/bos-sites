@@ -50,7 +50,7 @@ export const LOST_IP_MAX = 10;              // lost-link requests per visitor IP
 export const LOST_PEER_MAX = 300;           // per direct caller IP per hour (front door traffic shares one address)
 export const WEEK_CAP = 5;                  // new posts + specials shown per Mon-Sun week (review replies are never held)
 const KEEP = 200;                           // client Emails / Priorities kept; older go to archive keys
-const ASSET_V = '20261202c';
+const ASSET_V = '20261202d';
 
 export const KINDS = ['message', 'priority', 'rating', 'approve_post', 'change_post', 'approve_reply', 'change_reply', 'special',
   'business_update', 'photos', 'vacation', 'todo_done', 'addon_interest', 'referral', 'staff_link_add', 'staff_link_off',
