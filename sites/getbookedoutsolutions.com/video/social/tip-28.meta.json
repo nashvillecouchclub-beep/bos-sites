@@ -1,0 +1,102 @@
+{
+ "brand": "booked-out",
+ "seconds": 29.42,
+ "frames": 883,
+ "fps": 30,
+ "w": 1080,
+ "h": 1920,
+ "fonts_loaded": true,
+ "captions_burned": true,
+ "captions_note": "no voice-over; every word is on screen, timed for reading",
+ "ends_with_cta": true,
+ "cta_url": "getbookedoutsolutions.com/free-look",
+ "music": "original, made in code (drive)",
+ "shows_person_as_real": false,
+ "ai_person": false,
+ "target_seconds": [
+  15,
+  30
+ ],
+ "comment_prompt": "Do you work with any property managers?",
+ "safe_zone": {
+  "zone": {
+   "x0": 120,
+   "x1": 900,
+   "y0": 270,
+   "y1": 1150
+  },
+  "extent": {
+   "x0": 120,
+   "y0": 286,
+   "x1": 900,
+   "y1": 1108
+  },
+  "ok": true,
+  "outside": [],
+  "frames_checked": 883,
+  "fit_scale": [
+   1,
+   1,
+   1,
+   1,
+   1,
+   1,
+   0.98
+  ]
+ },
+ "beats": [
+  {
+   "kind": "hook",
+   "t0": 0.0,
+   "t1": 2.8,
+   "text": "Property managers send repeat work",
+   "kicker": "REPEAT WORK"
+  },
+  {
+   "kind": "step",
+   "t0": 2.8,
+   "t1": 7.23,
+   "n": 1,
+   "big": "Show up when you said",
+   "small": "Their tenants judge them by you"
+  },
+  {
+   "kind": "step",
+   "t0": 7.23,
+   "t1": 11.36,
+   "n": 2,
+   "big": "Photos and short notes",
+   "small": "What you found, what you did"
+  },
+  {
+   "kind": "step",
+   "t0": 11.36,
+   "t1": 15.49,
+   "n": 3,
+   "big": "Invoices they can forward",
+   "small": "Clear, short, ready for the owner"
+  },
+  {
+   "kind": "example",
+   "t0": 15.49,
+   "t1": 21.99,
+   "text": "One good property manager can call you again and again, with no ad needed to win each job.",
+   "label": "WHY IT PAYS"
+  },
+  {
+   "kind": "comment",
+   "t0": 21.99,
+   "t1": 25.82,
+   "ask": "Do you work with any property managers?",
+   "answers": "YES|NO|A FEW"
+  },
+  {
+   "kind": "cta",
+   "t0": 25.82,
+   "t1": 29.42,
+   "line1": "No call needed",
+   "line2": "Get a free report on your own shop",
+   "url": "getbookedoutsolutions.com/free-look"
+  }
+ ]
+}

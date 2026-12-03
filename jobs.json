@@ -213,5 +213,10 @@
   "id": "deploy-social-videos-dec2",
   "site": "getbookedoutsolutions.com",
   "do": "deploy"
+ },
+ {
+  "id": "deploy-social-videos-dec3",
+  "site": "getbookedoutsolutions.com",
+  "do": "deploy"
  }
 ]
