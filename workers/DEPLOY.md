@@ -182,3 +182,42 @@ Tests (no network; KV and Durable Objects are emulated in memory by `workers/cli
 `node workers/test-clientapp.mjs`, `node workers/test-pages-frontdoor.mjs`, and the headless UI test
 `node workers/test-clientapp-ui.mjs` (Playwright + Chromium already installed; screenshots go to `../clientapp-shots/`).
 Local preview with fake data: `node workers/clientapp-devserver.mjs` then open the printed links.
+
+## bookedout-signup (sign-up: intake page, Square webhook, Dec 7 2026, board row 5, branch `step5-intake-webhook-dec7`)
+
+The bos-sites half of engine step 5 (`booked_out/signups.py`). NOT deployed. Nothing here charges, refunds, pauses or
+changes anything in Square: the worker makes no outgoing requests at all.
+
+- Worker name: `bookedout-signup`. Script: `workers/bookedout-signup.js` (one ES module, no build step). Compatibility date 2026-11-01 or later.
+- KV binding: `KV` = a NEW namespace `bookedout-signup-kv`. Keys: `in:<sha256 of intake token>` (open intake; never the raw
+  token), `insub:<subscription id>`, `form:<subscription id>` (a sent form for the engine), `sqsub:`, `sqcust:`, `sqpay:`,
+  `sqlog:<time>:<event id>`, `sqev:<event id>` (90 days, for idempotency), `rate:<ip>:<hour>`.
+- Secrets (dashboard, never in this repo): `SIGNUP_KEY` (long random string; the engine's key), `SQUARE_WEBHOOK_SIGNATURE_KEY`
+  (Square Developer dashboard -> the app -> Webhooks -> this subscription's signature key).
+- Plain variable: `SQUARE_WEBHOOK_URL` = `https://getbookedoutsolutions.com/api/square/webhook` (must match Square exactly; it is part of the signature).
+- Square webhook subscription to register (production, API version 2024-10-17 or later), URL as above, events:
+  `subscription.created`, `subscription.updated`, `customer.created`, `customer.updated`, `payment.created`, `payment.updated`,
+  `invoice.payment_made`. (Pause and cancel arrive as `subscription.updated` with status PAUSED / CANCELED.)
+- Routes: the Pages front door (`_worker.js`) passes `/intake`, `/intake/*`, `/api/square/webhook` and `/api/signup/*` here.
+- Check after deploy: `GET /api/signup/ping` -> `{"ok":true,"webhook_ready":true,"key_set":true}`. Then Square's "Send test event":
+  answers 200 and shows up in the export.
+
+How the engine uses it (all need `k` = SIGNUP_KEY):
+- `GET /api/signup/square-export?k=...` -> `{"subscriptions":[...],"customers":{id:{...}},"payments":[...],"events":[...]}`.
+  This is the shape of `signups.JsonFileSource`: save it to a file and run `signups.process(JsonFileSource(path), root, today)`.
+  New ACTIVE / PENDING subscriptions become sign-ups; CANCELED / DEACTIVATED / PAUSED reach `sync_status`.
+- `POST /api/signup/intake-open {k, subscription_id, token_sha, csrf, prefill:{email, owner_first, shop}, payahead, test}`
+  right after `start_onboarding` / `set_email`: token_sha and csrf straight from the onboarding record; `payahead` =
+  `pickpage.payahead_for(pkg, wave_group, position)` for THIS client, or null. The page shows the 6-month choice only when
+  that dict passes the same checks as `billing.payahead_compare` (answer has `payahead_refused: true` otherwise).
+  Refused (409) while Square shows the subscription stopped. A new token for the same subscription closes the old link.
+- `POST /api/signup/intake-status {k, subscription_id, status}` with canceled / paused / intake_done / closed: link dead.
+  (A Square cancel or pause through the webhook closes it too; nothing ever reopens it.)
+- `GET /api/signup/intakes?k=...` -> sent forms not yet acked: `{subscription_id, token_sha, csrf, form:{15 engine fields},
+  plan:"monthly"|"payahead6", payahead:{price, monthly, six_month_cost, saves, free_days}|null, intake_on}`.
+  `POST /api/signup/intake-ack {k, subscription_id}` once filed.
+- ENGINE TODO (not in this repo): `signups.accept_intake` looks a record up by the RAW token, which this worker never keeps.
+  The engine needs a small reader that accepts by `token_sha` (same checks: csrf, status awaiting_intake, validate_intake),
+  and a pay-ahead choice made here must go through `agree_and_pay(plan="payahead6")` rules (card on file, $0 now).
+- Tests: `node workers/test-signup.mjs` (no network; signature vector made by the engine's own `verify_webhook`; all 24
+  pay-ahead combos from `pickpage.payahead_for`, in `workers/signup-payahead-fixtures.json`) and `node workers/test-pages-frontdoor.mjs`.
