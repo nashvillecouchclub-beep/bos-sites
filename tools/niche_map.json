@@ -95,7 +95,8 @@
     "water heater leaking",
     "water heater flush"
    ],
-   "cta_h": "See what your own water heater quotes look like."
+   "cta_h": "See what your own water heater quotes look like.",
+   "niche_job": "water heater"
   },
   {
    "slug": "plumbing-drains-sewer",
@@ -191,7 +192,8 @@
     "sewer camera inspection",
     "drain clog near me"
    ],
-   "cta_h": "See what your own drain and sewer quotes look like."
+   "cta_h": "See what your own drain and sewer quotes look like.",
+   "niche_job": "drain and sewer"
   },
   {
    "slug": "plumbing-repipe-remodel",
@@ -287,7 +289,8 @@
     "pex repipe",
     "galvanized pipe replacement"
    ],
-   "cta_h": "See what your own repipe and remodel bids look like."
+   "cta_h": "See what your own repipe and remodel bids look like.",
+   "niche_job": "repipe and remodel"
   },
   {
    "slug": "electrical-panel-upgrades",
@@ -383,7 +386,8 @@
     "electrician near me",
     "electrical panel replacement"
    ],
-   "cta_h": "See what your own panel and EV quotes look like."
+   "cta_h": "See what your own panel and EV quotes look like.",
+   "niche_job": "panel upgrade and EV charger"
   },
   {
    "slug": "electrical-generators",
@@ -479,7 +483,8 @@
     "generator service",
     "generator installer near me"
    ],
-   "cta_h": "See what your own generator quotes look like."
+   "cta_h": "See what your own generator quotes look like.",
+   "niche_job": "generator"
   },
   {
    "slug": "electrical-lighting-remodel",
@@ -575,7 +580,8 @@
     "light fixture installation",
     "landscape lighting"
    ],
-   "cta_h": "See what your own lighting and remodel bids look like."
+   "cta_h": "See what your own lighting and remodel bids look like.",
+   "niche_job": "lighting and remodel wiring"
   },
   {
    "slug": "hvac-replacement",
@@ -671,7 +677,8 @@
     "new hvac system cost",
     "hvac company near me"
    ],
-   "cta_h": "See what your own replacement quotes look like."
+   "cta_h": "See what your own replacement quotes look like.",
+   "niche_job": "system replacement"
   },
   {
    "slug": "hvac-ductless",
@@ -767,7 +774,8 @@
     "garage mini split",
     "bonus room too hot"
    ],
-   "cta_h": "See what your own mini-split quotes look like."
+   "cta_h": "See what your own mini-split quotes look like.",
+   "niche_job": "ductless and mini-split"
   },
   {
    "slug": "hvac-commercial",
@@ -872,7 +880,8 @@
     "Your reviews answered, your Google profile kept complete, a list of local businesses and property managers, and mailers to businesses near your accounts.",
     "A one-page report every Friday, in your own numbers."
    ],
-   "cta_h": "See what your own commercial proposals look like."
+   "cta_h": "See what your own commercial proposals look like.",
+   "niche_job": "commercial"
   }
  ]
 }

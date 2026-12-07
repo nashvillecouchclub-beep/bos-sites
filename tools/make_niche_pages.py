@@ -33,7 +33,7 @@ def cta_href(n: dict) -> str:
 def bundle_items(n: dict) -> list:
     if n.get("bundle"):
         return n["bundle"]
-    j = n["story"]["job"]
+    j = n.get("niche_job") or n["story"]["job"]   # round 3: the niche, not the one example job
     return [
         f"Old {j} quotes that went quiet get a short, useful follow-up in your voice.",
         "Past customers hear from you before the season that matters for this work.",
@@ -56,7 +56,7 @@ def page(n: dict) -> str:
     rows = "".join(f'<li><b>{e(r[0])}</b><span class="st {"booked" if r[1] in ("Booked", "Approved") else "replied"}">{e(r[1])}</span><span>{e(r[2])}</span></li>' for r in n["report"])
     ex = e(n["example"])
     title = f"For {n['who']} | Booked Out Solutions"
-    bundle_h = n.get("bundle_h") or f"We bring back the {s['job']} jobs you almost had."
+    bundle_h = n.get("bundle_h") or f"We bring back the {n.get('niche_job') or s['job']} jobs you almost had."
     return f"""<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -70,17 +70,17 @@ def page(n: dict) -> str:
 <meta content="Booked Out Solutions" property="og:site_name"/>
 <meta content="{e(title)}" property="og:title"/>
 <meta content="{e(n['meta'])}" property="og:description"/>
-<meta content="{LIVE}/img/share.png" property="og:image"/>
+<meta content="{LIVE}/img/share.jpg" property="og:image"/>
 <link as="font" crossorigin="" href="fonts/bricolage-grotesque.woff2" rel="preload" type="font/woff2"/>
 <link as="font" crossorigin="" href="fonts/instrument-sans.woff2" rel="preload" type="font/woff2"/>
 <link href="styles.css?v=1115h" rel="stylesheet"/><link href="assets/theme.css?v=1115g" rel="stylesheet"/>
 <style>.np-hero{{padding:72px 0 56px}}.np-hero .np-grid{{display:grid;grid-template-columns:1.2fr 1fr;gap:40px;align-items:center}}.np-hero img{{width:100%;height:auto;border-radius:20px}}
-.np-feed{{display:flex;flex-direction:column;gap:12px;max-width:560px;margin:0 auto;padding:20px;border-radius:20px;background:#f6f1e7}}.np-feed .msg.in{{color:#16204A}}.np-feed .msg{{opacity:1;transform:none;position:static;visibility:visible;max-width:92%}}
+.np-feed{{display:flex;flex-direction:column;gap:12px;max-width:560px;margin:0 auto;padding:20px;border-radius:20px;background:#f6f1e7}}.np-feed .msg.in{{color:#16204A}}.np-feed .msg small{{font-size:12px;line-height:1.4}}.np-feed .msg{{opacity:1;transform:none;position:static;visibility:visible;max-width:92%}}
 .np-math{{max-width:640px;margin:0 auto;font-size:18px;line-height:1.7}}.np-list{{max-width:720px;margin:0 auto;padding-left:20px;list-style:disc;font-size:17px;line-height:1.7}}
 .sz{{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}}@media(max-width:820px){{.np-hero .np-grid,.sz{{grid-template-columns:1fr}}}}</style>
 </head>
 <body>
-<header class="top"><div class="wrap"><a aria-label="Booked Out Solutions, {e(TRADE_TITLE[n['trade']])} home" class="logo" href="{n['trade']}.html"><img alt="" height="38" src="img/logo.png" width="38"/><span class="bo-word"><b>BOOKED OUT</b><span>SOLUTIONS</span></span></a></div></header>
+<header class="top"><div class="wrap"><a aria-label="Booked Out Solutions, {e(TRADE_TITLE[n['trade']])} home" class="logo" href="{n['trade']}.html"><img alt="" height="38" src="img/logo-96.png" width="38"/><span class="bo-word"><b>BOOKED OUT</b><span>SOLUTIONS</span></span></a></div></header>
 <main>
 <section class="sec dark np-hero t-{n['trade']}" style="--tacc:{ACC[n['trade']]}"><div class="wrap"><div class="np-grid">
 <div><span class="kicker"><i></i>For {e(n['who'])}</span>

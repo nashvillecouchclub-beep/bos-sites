@@ -513,8 +513,11 @@ G.BOLogo={css,months,build,yearLabel};
       var bad = [];
       Object.keys(RULES).forEach(function (n) { var m = RULES[n](val(n)); setErr(n, m); if (m) bad.push(n); });
       if (bad.length) { say("error", bad.length === 1 ? "Please fix the field marked above." : "Please fix the " + bad.length + " fields marked above."); fld(bad[0]).focus(); return; }
+      /* Dec 7 r3: the niche landing page passes ?niche=<slug>; send it so it reaches the lead record */
+      var niche = ""; try { niche = (new URLSearchParams(location.search).get("niche") || "").toLowerCase(); } catch (e) {}
+      if (!/^[a-z]+(-[a-z]+){1,3}$/.test(niche)) niche = "";
       var data = { first_name: val("first_name"), business_name: val("business_name"), email: val("email"), phone: val("phone"),
-        trade: val("trade"), town: val("town"), note: val("note"), revenue: val("revenue"), consent: val("consent") ? "yes" : "no", page: location.pathname };
+        trade: val("trade"), town: val("town"), note: val("note"), revenue: val("revenue"), consent: val("consent") ? "yes" : "no", page: location.pathname, niche: niche };
       if (val("bot-field")) { thanks(data); return; }
       busy = true; btn.disabled = true; btn.setAttribute("aria-busy", "true"); if (lbl) lbl.textContent = "Sending...";
       say("sending", "Sending your request...");
