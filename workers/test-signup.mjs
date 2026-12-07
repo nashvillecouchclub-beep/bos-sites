@@ -291,6 +291,18 @@ await test('pay-ahead submit: recorded with his numbers; refused when not offere
   assert.ok(![...e2.KV.m.keys()].some((k) => k.startsWith('form:')));
 });
 
+await test('a used or closed token hash never reopens (check2 MUST, Dec 7)', async () => {
+  const env = mk(); assert.equal((await open(env)).status, 200);
+  assert.equal((await post(env, TOKEN, { ...GOOD, csrf: CSRF })).status, 200);          // form sent: intake_sent
+  const again = await open(env);
+  assert.equal(again.status, 409); assert.match(await again.text(), /never reopened/);
+  const env2 = mk(); await open(env2);
+  assert.equal((await api(env2, '/api/signup/intake-status', { subscription_id: 'sub_FAKE1', status: 'canceled' })).status, 200);
+  assert.equal((await open(env2)).status, 409);
+  const fresh = await api(env2, '/api/signup/intake-open', { subscription_id: 'sub_FAKE1', token_sha: sha('a-brand-new-token-0123456789'), csrf: CSRF });
+  assert.equal(fresh.status, 200, 'a new token can still open a link');
+});
+
 await test('nothing in this worker calls out (no Square call, no charge)', async () => {
   assert.equal(fetches, 0);
   const src = fs.readFileSync(new URL('./bookedout-signup.js', import.meta.url), 'utf8');

@@ -163,7 +163,7 @@ export function intakePage(token, rec, values = {}, errors = []) {
     `<section class="sec white"><div class="wrap narrow">${errBlock}<form method="post" action="/intake/${esc(token)}" autocomplete="on">` +
     `<input type="hidden" name="csrf" value="${esc(rec.csrf)}"><div class="hp" aria-hidden="true"><label>Leave this empty<input name="bot_field" tabindex="-1" autocomplete="off"></label></div>` +
     rows + payBlock + '<div class="btn-row" style="margin-top:22px"><button class="btn" type="submit">Send my shop details</button></div>' +
-    '<p class="fine" style="margin-top:14px">Only Booked Out Solutions sees these answers. We never sell or share them.</p></form></div></section>');
+    '<p class="fine" style="margin-top:14px">We use these answers only to set up your work with us, and we never sell them.</p></form></div></section>');
 }
 
 // = onboarding.validate_intake
@@ -322,6 +322,11 @@ async function engineApi(req, env, path, now) {
     const sq = await env.KV.get('sqsub:' + sid);
     const sqStatus = sq ? JSON.parse(sq).subscription.status : '';
     if (STOP[sqStatus]) return json({ ok: false, why: `Square shows ${sqStatus}: not opened` }, 409);
+    // check2-signup-wire-pr50-dec7 MUST: a token hash that was ever used never reopens (intake_sent, canceled, paused,
+    // intake_done, closed, replaced). Only a NEW token (a new hash) can open a link again.
+    const existing = await env.KV.get('in:' + sha);
+    if (existing && JSON.parse(existing).status !== 'awaiting_intake')
+      return json({ ok: false, why: `this link is ${JSON.parse(existing).status}: never reopened (send a new token)` }, 409);
     const oldSha = await env.KV.get('insub:' + sid);
     if (oldSha && oldSha !== sha) {                                  // a fresh token (set_email) replaces the old link
       const o = await env.KV.get('in:' + oldSha);
