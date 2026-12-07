@@ -71,4 +71,24 @@ await test('the visitor IP is forwarded as x-bo-client-ip and a faked copy is dr
   await W.fetch(new Request(S + '/api/app/lost-link', { method: 'POST', body: '{}', headers: { 'x-bo-client-ip': '1.2.3.4' } }), env);
   assert.equal(calls.at(-1).init.headers.get('x-bo-client-ip'), null);
 });
+await test('sign-up: intake links, the Square webhook and the engine endpoints go to the signup worker, body bytes kept', async () => {
+  const O = 'https://bookedout-signup.rickey-38a.workers.dev';
+  for (const p of ['/intake/AbCdEfGhIjKlMnOpQrStUvWx', '/intake', '/api/signup/ping', '/api/signup/square-export?k=x']) {
+    const r = await W.fetch(new Request(S + p), env);
+    assert.equal(calls.at(-1).url, O + p, p);
+    assert.equal(r.headers.get('x-robots-tag'), 'noindex, nofollow', p);
+  }
+  assert.equal((await W.fetch(new Request(S + '/intake/x'), env)).headers.get('referrer-policy'), 'no-referrer');
+  const body = '{"event_id":"e1","type":"subscription.created","data":{"x":"é"}}';
+  await W.fetch(new Request(S + '/api/square/webhook', { method: 'POST', body, headers: { 'x-square-hmacsha256-signature': 'sig' } }), env);
+  assert.equal(calls.at(-1).url, O + '/api/square/webhook');
+  assert.equal(new TextDecoder().decode(calls.at(-1).init.body), body, 'exact bytes for the signature');
+  assert.equal(calls.at(-1).init.headers.get('x-square-hmacsha256-signature'), 'sig');
+  const n = calls.length;
+  for (const p of ['/intakes.html', '/api/square/other']) await W.fetch(new Request(S + p), env);
+  assert.equal(calls.length, n, 'look-alikes are not proxied');
+  const fs = await import('node:fs');
+  const R = JSON.parse(fs.readFileSync(new URL('../sites/getbookedoutsolutions.com/_routes.json', import.meta.url), 'utf8'));
+  for (const p of ['/intake', '/intake/*', '/api/*']) assert.ok(R.include.includes(p), p);
+});
 console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

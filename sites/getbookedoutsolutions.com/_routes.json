@@ -9,7 +9,9 @@
     "/r/*",
     "/files.json",
     "/app",
-    "/app/*"
+    "/app/*",
+    "/intake",
+    "/intake/*"
   ],
   "exclude": []
 }

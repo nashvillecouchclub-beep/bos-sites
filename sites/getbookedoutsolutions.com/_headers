@@ -24,3 +24,6 @@
 /app/*
   X-Robots-Tag: noindex, nofollow
   Referrer-Policy: no-referrer
+/intake/*
+  X-Robots-Tag: noindex, nofollow
+  Referrer-Policy: no-referrer
