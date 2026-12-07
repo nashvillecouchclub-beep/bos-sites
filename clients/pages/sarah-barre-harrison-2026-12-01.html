@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow"><meta name="referrer" content="no-referrer">
+<title>Your week of Dec 1 | Booked Out Solutions</title><link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<style>
+@font-face{font-family:"Bricolage Grotesque";src:url(/fonts/bricolage-grotesque.woff2) format("woff2");font-weight:200 800;font-display:swap}
+@font-face{font-family:"Instrument Sans";src:url(/fonts/instrument-sans.woff2) format("woff2");font-weight:400 700;font-display:swap}
+:root{--navy:#0b1d3a;--night:#06122a;--gold:#e3b341;--goldd:#b8891f;--cream:#F6F1E7;--paper:#FFFDF7;--ink:#0a0f26;--muted:#5b6078;--line:#e6dccb;--green:#2f9e6a;--red:#E5484D}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--cream);color:var(--ink);font:18px/1.55 "Instrument Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+h1,h2{font-family:"Bricolage Grotesque","Instrument Sans",system-ui,sans-serif;line-height:1.15;margin:0}
+.wrap{max-width:760px;margin:0 auto;padding:0 18px}
+.top{background:var(--night)}
+.top .wrap{display:flex;align-items:center;gap:12px;padding-top:14px;padding-bottom:14px}
+.word b{display:block;font-family:"Bricolage Grotesque",sans-serif;font-weight:800;letter-spacing:.04em;font-size:17px;color:var(--gold)}
+.word span{display:block;font-size:11px;letter-spacing:.32em;color:#cfc6b2;font-weight:600}
+.hero{background:radial-gradient(120% 90% at 50% 0%,#17306a 0%,var(--navy) 60%,var(--night) 100%);color:var(--cream);padding:34px 0 40px}
+.hero h1{font-size:clamp(28px,6vw,44px);font-weight:800}
+.hero h1 em{font-style:normal;color:var(--gold)}
+.hero p{margin:14px 0 0;color:#e1dacb}
+.prog{position:sticky;top:0;z-index:5;background:rgba(255,253,247,.97);border-bottom:1px solid var(--line);padding:10px 0}
+.prog .wrap{display:flex;align-items:center;gap:12px;font-size:16px}
+.track{flex:1;height:10px;background:var(--line);border-radius:99px;overflow:hidden}
+.track i{display:block;height:100%;width:0;background:var(--green);transition:width .3s}
+main{padding:22px 0 10px}
+.card{background:var(--paper);border:1px solid var(--line);border-left:7px solid var(--gold);border-radius:18px;padding:22px 20px;margin:0 0 22px}
+.card.ok{border-left-color:var(--green)}
+.num{font-size:13px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--goldd)}
+.card h2{font-size:clamp(24px,5vw,30px);font-weight:800;margin:6px 0 6px}
+.time{margin:0 0 6px;color:var(--muted);font-size:16px}
+.why{margin:0 0 16px}
+a.gold{display:block;text-align:center;background:var(--gold);color:var(--navy);font-weight:800;font-size:20px;text-decoration:none;border-radius:14px;padding:18px 16px;margin:0 0 18px;box-shadow:0 2px 0 var(--goldd)}
+a.gold:active{transform:translateY(1px)}
+.steps{margin:0 0 14px;padding-left:0;list-style:none;counter-reset:st}
+.steps li{margin:0 0 12px;position:relative;padding-left:40px}
+.steps li:not(.nonum):before{counter-increment:st;content:counter(st);position:absolute;left:0;top:0;width:28px;height:28px;border-radius:50%;background:var(--navy);color:#fff;font-size:15px;font-weight:700;display:flex;align-items:center;justify-content:center}
+.steps li.nonum{padding-left:0}
+.shot{margin:4px 0 6px}
+.shot svg{display:block;width:100%;height:auto;max-width:640px}
+.shot figcaption{font-size:14px;color:var(--muted);margin-top:4px}
+.shot figcaption:before{content:"Sample screen. ";font-weight:700}
+.copy{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:#fff;border:2px dashed var(--gold);border-radius:12px;padding:12px 14px}
+.copy code{font:700 17px/1.3 ui-monospace,Menlo,Consolas,monospace;word-break:break-all;flex:1;min-width:200px}
+.cbtn{background:var(--navy);color:#fff;border:0;border-radius:10px;font-family:inherit;font-size:17px;font-weight:700;line-height:1;padding:12px 20px;cursor:pointer}
+.copy code.txt{font:600 17px/1.45 "Instrument Sans",system-ui,sans-serif;word-break:normal;overflow-wrap:anywhere;min-width:0;flex-basis:100%}
+.worked{background:#eaf6ef;border-radius:12px;padding:12px 14px;margin:0 0 10px}
+.note{font-size:16px;color:var(--muted);margin:0 0 8px}
+.stuck{margin:0 0 16px}
+button.done,.choice button{display:block;width:100%;background:var(--navy);color:#fff;border:0;border-radius:14px;font-family:inherit;font-size:20px;font-weight:800;line-height:1.2;padding:18px;cursor:pointer}
+button.done[disabled],.choice button[disabled]{opacity:.6}
+.state{margin-top:10px;font-weight:700;color:var(--green);min-height:1em}
+.state.err{color:var(--red)}
+.choice{display:grid;gap:12px;margin:14px 0 10px}
+.choice button.alt{background:#fff;color:var(--navy);border:2px solid var(--navy)}
+.choice button.sel{outline:4px solid var(--gold)}
+.close{text-align:center;padding:10px 0 40px}
+.close h2{font-size:28px;font-weight:800}
+.close p{margin:10px 0 0}
+footer{background:var(--night);color:#cfc6b2;font-size:14px;text-align:center;padding:18px}
+@media (min-width:700px){.choice{grid-template-columns:1fr 1fr}.card{padding:28px 30px}}
+
+.facts{width:100%;border-collapse:collapse;margin:6px 0 14px;font-size:17px}
+.facts th{text-align:left;vertical-align:top;padding:9px 10px 9px 0;width:34%;color:var(--navy);font-weight:700;border-bottom:1px solid var(--line)}
+.facts td{padding:9px 0;overflow-wrap:anywhere;border-bottom:1px solid var(--line)}
+.known{margin:6px 0 12px;padding-left:22px}.known li{margin:0 0 8px}
+.spot{background:#fff7e0;border:1px solid #f0d78c;border-radius:12px;padding:12px 14px;margin:0 0 14px}
+.post{margin:0 0 20px;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:#fff}
+.post img{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;object-position:center 25%}
+.post figcaption{padding:12px 14px 14px}.post figcaption p{margin:0 0 10px}
+.plabel{font-size:13px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--goldd);padding:10px 14px}
+.pbtn{display:inline-block;background:#1a73e8;color:#fff;border-radius:18px;padding:6px 16px;font-size:15px;font-weight:700}
+.pnote{display:block;font-size:14px;color:var(--muted);margin-top:6px}
+.chg{margin:10px 0}.chg label{display:block;font-weight:700;margin:0 0 6px}
+textarea{width:100%;font:inherit;font-size:17px;border:2px solid var(--line);border-radius:10px;padding:10px}
+button.send,button.qsend{margin-top:8px;background:var(--navy);color:#fff;border:0;border-radius:10px;font:inherit;font-weight:700;padding:12px 18px;cursor:pointer}
+.choice button{font-size:18px}
+.ask{margin-top:12px;font-size:16px}.ask summary{cursor:pointer;color:var(--navy);font-weight:700}
+.qstate{color:var(--green);font-weight:700;margin-top:6px}
+.default{background:#eaf6ef;border-radius:12px;padding:10px 14px;margin:0 0 12px;font-size:16px}
+.general{background:var(--paper);border:1px solid var(--line);border-radius:18px;padding:20px;margin:0 0 22px}
+</style></head><body>
+<div class="top"><div class="wrap"><svg aria-hidden="true" width="42" height="42" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="hlg" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stop-color="#fff3c8"/><stop offset=".45" stop-color="#EDB547"/><stop offset="1" stop-color="#9c6c18"/></linearGradient><linearGradient id="hlt" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#FFD56B"/><stop offset="1" stop-color="#c08a23"/></linearGradient><radialGradient cx=".5" cy=".35" id="hln" r=".7"><stop offset="0" stop-color="#2a3a86"/><stop offset=".7" stop-color="#0e1636"/><stop offset="1" stop-color="#070b20"/></radialGradient></defs><g><circle cx="50" cy="50" fill="url(#hlg)" r="50"/><circle cx="50" cy="50" fill="url(#hln)" r="42"/><g transform="rotate(-6 50 52)"><rect fill="#F6F1E7" height="48" rx="7" width="56" x="22" y="27"/><path d="M22 34a7 7 0 0 1 7-7h42a7 7 0 0 1 7 7v4h-56z" fill="#16204A"/><rect fill="url(#hlg)" height="11" rx="2.5" width="5" x="34" y="21"/><rect fill="url(#hlg)" height="11" rx="2.5" width="5" x="61" y="21"/><rect fill="#e2d8c4" height="14" rx="3" width="22" x="26" y="42"/><path d="M32 45.5l10 7m0 -7l-10 7" stroke="#E5484D" stroke-linecap="round" stroke-width="3"/><rect fill="url(#hlt)" height="14" rx="3" width="22" x="52" y="42"/><rect fill="url(#hlt)" height="14" rx="3" width="22" x="26" y="58"/><rect fill="url(#hlt)" height="14" rx="3" width="22" x="52" y="58"/></g></g></svg><div class="word"><b>BOOKED OUT</b><span>SOLUTIONS</span></div></div></div>
+<div class="hero"><div class="wrap">
+<h1>Sarah Barre Harrison Photography: <em>your week of Dec 1</em></h1>
+<p>Hi Sarah, we added one new thing for you on Dec 7, right below. Nothing goes out until you OK it. Your other answers are saved further down. Thank you!</p>
+</div></div>
+<div class="prog"><div class="wrap"><span id="pc">0 of 8 answered</span><div class="track"><i id="pb"></i></div></div></div>
+<main><div class="wrap">
+<section class="general" id="did"><h2 style="font-size:24px">What we did for you</h2>
+<ul class="known">
+<li><b>Nov 25:</b> Set your Thanksgiving hours on Google, so people saw you were closed Thursday and Friday.</li>
+<li><b>Nov 27:</b> Sent your first Friday report.</li>
+<li><b>Nov 30:</b> Matched the hours on your website&#x27;s Inquiries page to your Google hours (Saturday 9 to 4, Sunday 9 to 3).</li>
+<li><b>Nov 23:</b> Answered your review from Natalie.</li>
+<li><b>Nov 30:</b> Added a clear heading to your home page that says what you do (headshot, product and real estate photography in Murfreesboro), so Google understands your site better. If you'd like it changed or removed, just ask below.</li>
+<li><b>Dec 1:</b> Your headshot post is live on your Google profile and your Facebook Page, with a Book button to your inquiry form.</li>
+<li><b>Dec 1:</b> Asked FaceJam, a headshot directory that Google's AI answers read, to add your studio to their Murfreesboro page. It's a request, so we'll check back in two weeks to see if they added you.</li>
+</ul></section>
+<section class="general" id="friday"><h2 style="font-size:24px">Your Friday report</h2>
+<p class="note" style="margin:0">Your next report will show here on Friday, Dec 4.</p></section>
+
+<article class="card" id="card-platforms" data-item="platforms">
+<div class="num">New &middot; Dec 7</div><h2>Get found in more places: Instagram, Pinterest and YouTube</h2>
+<p class="time">Instagram is one tap. Pinterest and YouTube are optional, a few minutes each, on a computer.</p>
+<p class="why">The same weekly videos and posts we make for your Google profile and Facebook Page can also go to Instagram, Pinterest and YouTube. People searching there for a headshot or product photographer can keep finding you for months. We never need your passwords, and you can remove us any time.</p>
+<div id="card-instagram">
+<h3>1. Instagram (one tap)</h3>
+<p class="why">Your Instagram, @sarahharrisonphoto, is already connected to your Facebook Page. So far we've posted only to Google and Facebook, as you asked. Is it OK to post the same posts to your Instagram too?</p>
+<div class="choice"><button data-item="instagram" data-ans="Yes, post to Instagram too">Yes, post to Instagram too</button><button class="alt" data-item="instagram" data-ans="Not Instagram">Not Instagram</button></div>
+<p class="default">If you tap Not Instagram, or skip this, nothing goes to your Instagram.</p>
+<div class="state" id="st-instagram"></div>
+</div>
+<h3>2. Pinterest (optional, about 3 minutes, on a computer)</h3>
+<ol class="steps">
+<li>On a computer, go to <b>pinterest.com</b>. No Pinterest account yet? Click <b>Sign up</b>, then <b>Create a business account</b>, and follow the screens with your business email. Already have a personal Pinterest account? Sign in, click the <b>more options</b> icon (three dots) at the bottom left, then <b>Settings</b>, then <b>Account management</b>. Next to Convert to a business account, click <b>Convert account</b>, then follow the screens.</li>
+<li>Click the <b>menu</b> icon in the top-left corner. Under Business, click <b>Business Manager</b>.</li>
+<li>On the left, click <b>Employees</b>, then <b>Add employees</b>. Type <b>rickey@answeredreviewsco.com</b> (that's Rickey's Google account for Booked Out) and click <b>Add employees</b>.</li>
+<li>In the box that opens, pick your profile, tick <b>Publisher</b>, and click <b>Assign Permissions</b>. Publisher lets us post Pins for you. It doesn't give us your password or any ads or billing.</li>
+</ol>
+<h3>3. YouTube (optional, about 5 minutes, on a computer)</h3>
+<ol class="steps">
+<li>On a computer, go to <b>youtube.com/channel_switcher</b> and sign in with your business Google account, sarah.kb.harrison@gmail.com.</li>
+<li>Click <b>Create a new channel</b>. Name it <b>Sarah Barre Harrison Photography</b>. You can keep the handle it suggests. Click <b>Create channel</b>.</li>
+<li>Go to <b>studio.youtube.com</b>. On the left, click <b>Settings</b>, then <b>Permissions</b>. If you see a <b>Move permissions</b> button, click it first.</li>
+<li>Click <b>Invite</b>. Type <b>rickey@answeredreviewsco.com</b> (that's Rickey's Google account for Booked Out), set Access to <b>Manager</b>, then click <b>Done</b> (it may say Save). If YouTube asks you to confirm it's you, go ahead.</li>
+<li class="nonum">When you've done Pinterest, YouTube or both, come back here and tap Done.</li>
+</ol>
+<p class="stuck">If a screen looks different from these steps, or Pinterest or YouTube won't let you do a step (for example, it can't find our email), tap I need help and tell us what you see. Rickey will walk you through it.</p>
+<div class="choice"><button data-item="platforms" data-ans="Done">Done</button><button class="alt" data-item="platforms" data-ans="I need help">I need help</button></div>
+<div class="chg" id="chg-platforms" hidden><label for="n-platforms">What did you see?</label><textarea id="n-platforms" rows="3"></textarea><button class="send" data-item="platforms">Send</button></div>
+<p class="default">Pinterest and YouTube are optional. If you skip them, nothing changes.</p>
+<div class="state" id="st-platforms"></div>
+</article>
+
+<article class="card" id="card-holiday" data-item="holiday">
+<div class="num">1 of 3 new</div><h2>A holiday note to your past clients</h2>
+<p class="time">one tap</p>
+<p class="why">December is when many people think about a fresh headshot for the new year, and past clients already know you. Once you OK it and we have your list, we'll send this short note in your name to your past clients, so it reaches them before the holidays get busy. You choose whether it includes a special offer, and you can change any word.</p>
+<figure class="post"><div class="plabel">The note</div><figcaption><p>Hi [first name],</p><p>It's Sarah from Sarah Barre Harrison Photography. If your headshot is due for a refresh before the new year, I'd love to get you in the studio in Murfreesboro.</p><p>Just reply to this email, or tell me what you need here: www.sarahbarreharrison.com/inquiries-reviews-by-nashville-murfreesboro-photographer-sarah-harrison</p><p>Thank you again for trusting me with your photos!</p><p>Sarah</p></figcaption></figure>
+<div class="choice"><button data-item="holiday" data-ans="approved">Send it as is</button><button class="alt" data-item="holiday" data-ans="offer">Add an offer (I'll type it)</button><button class="alt" data-item="holiday" data-ans="change">Change something</button><button class="alt" data-item="holiday" data-ans="Not this year">Not this year</button></div>
+<div class="chg" id="chg-holiday" hidden><label for="n-holiday">Type your offer or change</label><textarea id="n-holiday" rows="3"></textarea><button class="send" data-item="holiday">Send</button></div>
+<p class="default">This goes only to the past clients you share with us on the next card, and only after you OK it. Anyone who replies that they'd rather not hear from you won't get another note. If you skip this, nothing is sent.</p>
+<div class="state" id="st-holiday"></div>
+</article>
+
+<article class="card" id="card-pixieset" data-item="pixieset">
+<div class="num">2 of 3 new</div><h2>Share your client list from Pixieset</h2>
+<p class="time">about 2 minutes, on a computer</p>
+<p class="why">You told us your past clients are in Pixieset. Here is the quickest way to share them. We use the list only for your review notes and the holiday note above, you see every note first, and we'll delete it whenever you ask. No rush on this one.</p>
+<ol class="steps">
+<li>On a computer, sign in to Pixieset and open <b>Studio Manager</b>, then <b>Contacts</b>.</li>
+<li>Click <b>Actions</b>, then <b>Export Contacts</b>. Tick <b>Clients</b>, then click <b>Export</b>. Pixieset downloads a file.</li>
+<li>Reply to our last email (&quot;Your free report, Sarah&quot;) and attach that file.</li>
+</ol>
+<p class="stuck">If your clients are only in your galleries and not in Studio Manager, or the file has no email addresses, tap I need help and we'll find another easy way.</p>
+<div class="choice"><button data-item="pixieset" data-ans="Done">Done, I sent it</button><button class="alt" data-item="pixieset" data-ans="I need help">I need help</button></div>
+<div class="chg" id="chg-pixieset" hidden><label for="n-pixieset">What did you see?</label><textarea id="n-pixieset" rows="3"></textarea><button class="send" data-item="pixieset">Send</button></div>
+<div class="state" id="st-pixieset"></div>
+</article>
+
+<article class="card" id="card-access" data-item="access">
+<div class="num">3 of 3 new</div><h2>One access change, so we can fix a few things for you</h2>
+<p class="time">about 3 minutes, any day this week</p>
+<p class="why">A few fixes need a bit more access than we have now: the Book Now button at the top of your website opens a broken page, your website footer and Facebook Page show an older email, and your Facebook Page has no phone number or Book button. This is the only access we'll ask for. You stay the owner, and you can change this back any time. You'll see us listed as Rickey Hallor in Squarespace and Rick Hallor Jr. on Facebook.</p>
+<ol class="steps">
+<li><b>Website:</b> in Squarespace, open <b>Settings</b>, then <b>Permissions &amp; Ownership</b>. Tap <b>Rickey Hallor</b>, change the role to <b>Administrator</b>, and save.</li>
+<li><b>Facebook:</b> go to business.facebook.com, open <b>Settings</b>, then <b>Pages</b>, then your Page. Under people, tap <b>Rick Hallor Jr.</b>, turn on <b>full control</b> (or everything), and save.</li>
+</ol>
+<p class="stuck">If a screen looks different, tap I need help and tell us what you see. We'll walk you through it, or do it with you on a quick call.</p>
+<div class="choice"><button data-item="access" data-ans="Done">Done</button><button class="alt" data-item="access" data-ans="I need help">I need help</button><button class="alt" data-item="access" data-ans="Not right now">Not right now</button></div>
+<div class="chg" id="chg-access" hidden><label for="n-access">What did you see?</label><textarea id="n-access" rows="3"></textarea><button class="send" data-item="access">Send</button></div>
+<div class="state" id="st-access"></div>
+</article>
+
+<section class="general"><h2 style="font-size:24px">Last week's items</h2><p class="note" style="margin:0">Your answers are saved. The ChatGPT listing is still open whenever it suits you.</p></section>
+<article class="card" id="card-posts" data-item="posts">
+<div class="num">Answered</div><h2>Your 3 Google posts</h2>
+<p class="time">about 2 minutes</p>
+<p class="why">Post 2 is rewritten to focus on products, as you asked, with a photo from your Champ Dog Gear work on your website. Posts 1 and 3 are the same as before. Once you tap &quot;Looks good, post them,&quot; we&#x27;ll put one on your Google profile and Facebook Page each week.</p>
+<figure class="post"><div class="plabel">Post 1: Headshots</div><img src="https://images.squarespace-cdn.com/content/v1/5fd1462e6f716a66df27383f/2338daf1-b60e-4f65-9a33-c9897871515a/8Q9A4325_RT.jpg?format=1000w" alt="Studio headshot of a bearded man in a denim jacket by Sarah Barre Harrison Photography, Murfreesboro TN" loading="lazy" referrerpolicy="no-referrer"><figcaption><p>Is your profile photo still a cropped vacation selfie?</p><p>A professional headshot is often the first thing a client, recruiter or casting agent sees. I photograph business, corporate, acting and modeling headshots at my Murfreesboro studio. For individual headshot sessions, your proof gallery usually arrives one business day after the shoot.</p><p>Tap Book to tell me what you need your headshot for.</p><span class="pbtn">Book</span><span class="pnote">The Book button opens the inquiry form on your website.</span></figcaption></figure><figure class="post"><div class="plabel">Post 2: Product photos (new, with your change)</div><img src="https://images.squarespace-cdn.com/content/v1/5fd1462e6f716a66df27383f/a67a3223-2d49-40c9-8eec-ed241e48dbd7/8Q9A9768.jpg?format=1000w" alt="Three jeweled dog collars on a white background, product photo by Sarah Barre Harrison Photography" loading="lazy" referrerpolicy="no-referrer"><figcaption><p>Do your product photos look as good as your products?</p><p>Clean, well-lit product photos help your website, online store and listings stand out. I photograph products for brands and small businesses, in my Murfreesboro studio or on location.</p><p>Tap Book and tell me about your product line, and I&#x27;ll help you plan the shoot.</p><span class="pbtn">Book</span><span class="pnote">The Book button opens the inquiry form on your website.</span></figcaption></figure><figure class="post"><div class="plabel">Post 3: Team headshots and short events</div><img src="https://images.squarespace-cdn.com/content/v1/5fd1462e6f716a66df27383f/8a81857d-7d9e-4851-afb8-c4e7eeafbf77/8Q9A9560_RT.jpg?format=1000w" alt="Professional headshot of a woman in a black blazer on a gray backdrop by Sarah Barre Harrison Photography" loading="lazy" referrerpolicy="no-referrer"><figcaption><p>Does your team page look like everyone was photographed in a different decade?</p><p>I run high-volume headshot sessions for groups of 30 or more, so your whole team&#x27;s photos have the same look on your website and LinkedIn. I also cover short business events of 1 to 2 hours, like ribbon cuttings and grand openings.</p><p>Planning a team photo day for the new year? Tap Book and tell me your team size and dates.</p><span class="pbtn">Book</span><span class="pnote">The Book button opens the inquiry form on your website.</span></figcaption></figure>
+<div class="choice"><button data-item="posts" data-ans="approved">Looks good, post them</button><button class="alt" data-item="posts" data-ans="change">Change something</button></div>
+<div class="chg" id="chg-posts" hidden><label for="n-posts">What should we change?</label><textarea id="n-posts" rows="3"></textarea><button class="send" data-item="posts">Send my change</button></div>
+<div class="state" id="st-posts"></div>
+</article>
+
+<article class="card" id="card-clients" data-item="clients">
+<div class="num">Answered</div><h2>Asking past clients for reviews</h2>
+<p class="time">one tap</p>
+<p class="why">Fresh Google reviews help new clients trust you when they find you. With your OK, we&#x27;ll send a short, friendly note in your name to a few past clients each week, asking them to leave a Google review. You&#x27;ll see the note before anything goes out.</p>
+<p class="why"><b>Where do you keep your past clients&#x27; email addresses?</b> Just tap the closest answer. We&#x27;ll send you the quickest way to share them. We never sign into your email.</p>
+<p class="note">Tapping any answer except Not right now means OK to start.</p>
+<div class="choice"><button data-item="clients" data-ans="In a spreadsheet or file">In a spreadsheet or file</button><button class="alt" data-item="clients" data-ans="In my email inbox">In my email inbox</button><button class="alt" data-item="clients" data-ans="In a booking or gallery app (I&#x27;ll type its name)">In a booking or gallery app (I&#x27;ll type its name)</button><button class="alt" data-item="clients" data-ans="Not right now">Not right now</button></div>
+<div class="chg" id="chg-clients" hidden><label for="n-clients">What&#x27;s the app called?</label><textarea id="n-clients" rows="2"></textarea><button class="send" data-item="clients">Send</button></div>
+<p class="default">If you skip this or tap Not right now, we won&#x27;t contact anyone, and we won&#x27;t ask again before January.</p>
+<div class="state" id="st-clients"></div>
+</article>
+
+<article class="card" id="card-chatgpt" data-item="chatgpt">
+<div class="num">Still open</div><h2>Put your business on ChatGPT</h2>
+<p class="time">about 10 minutes, on your phone, any time this week</p>
+<p class="why">ChatGPT now has business listings, a lot like your Google profile. Your listing lets you set the details ChatGPT shows when people ask about your business. Claiming it is free. It has to be done by you, in your own ChatGPT account, so we never sign in for you.</p>
+<ol class="steps">
+<li>On your phone, open the link below. Sign in to ChatGPT, or make a free account with your business email, sarah.kb.harrison@gmail.com.
+<div class="copy"><code class="txt">chatgpt.com/business-hub</code><button class="cbtn" type="button" data-copy="https://chatgpt.com/business-hub">Copy</button></div></li>
+<li>Search for <b>Sarah Barre Harrison Photography</b> and pick the one at 1765 Central Valley Rd, Murfreesboro. Check the name is spelled right before you go on, because ChatGPT doesn&#x27;t let you change it later. If you see Contact support instead, send the ready-made email it gives you without changing it, and you&#x27;re done for now. If you can&#x27;t find your business at all, tap I got stuck below.</li>
+<li>Prove it&#x27;s your business. Pick the email code or the phone code, whichever you have handy, and type in the code it sends you.</li>
+<li>Confirm it&#x27;s you. ChatGPT asks for a quick photo of your ID through a service called Persona. It goes to ChatGPT, never to us.</li>
+<li>Fill in your profile. Website: <b>sarahbarreharrison.com</b>. Category: Photographer, or the closest match. For the description, copy this:
+<div class="copy"><code class="txt" id="cg-desc">Headshot and branding photographer with a studio in Murfreesboro, TN, serving Smyrna, Nashville and nearby. Business, corporate, acting and modeling headshots, team headshot days, lifestyle and branding, product, and real estate and Airbnb photos, plus short business events of 1 to 2 hours. Sessions in the studio or on location.</code><button class="cbtn" type="button" data-copy-from="cg-desc">Copy</button></div></li>
+<li class="nonum">After that, ChatGPT checks your claim and emails you its answer.</li>
+</ol>
+<p class="stuck">Stuck on a step, or it asks for something you don&#x27;t have? Stop there and tap I got stuck. Nothing is lost, and we&#x27;ll help you finish by email.</p>
+<div class="choice"><button data-item="chatgpt" data-ans="I did it">I did it</button><button class="alt" data-item="chatgpt" data-ans="I got stuck">I got stuck</button><button class="alt" data-item="chatgpt" data-ans="Not right now">Not right now</button></div>
+<div class="chg" id="chg-chatgpt" hidden><label for="n-chatgpt">Which step, and what did you see?</label><textarea id="n-chatgpt" rows="3"></textarea><button class="send" data-item="chatgpt">Send</button></div>
+<p class="default">If you tap Not right now, that&#x27;s fine. We&#x27;ll check in about it again in a few weeks.</p>
+<div class="state" id="st-chatgpt"></div>
+</article>
+
+<section class="general"><h2 style="font-size:24px">Have a question about anything?</h2><p class="note">Type it here and we'll answer by email.</p><details class="ask" open><summary>Ask a question</summary><textarea id="q-_general" rows="2" aria-label="Your question"></textarea><button class="qsend" data-item="_general">Send my question</button><div class="qstate" id="qs-_general"></div></details></section>
+
+<div class="close"><h2>That's it. Thank you!</h2><p>We take it from here. You'll see what we did in your Friday report.</p></div>
+</div></main>
+<footer>Prepared for you by Booked Out Solutions &middot; getbookedoutsolutions.com</footer>
+
+<script>
+(function(){
+var TOKEN=(location.pathname.match(/\/c\/([a-f0-9]{32,64})/)||[])[1]||"";
+var API="/api/client-answer";var ITEMS=["instagram","platforms","holiday","pixieset","access","posts","clients","chatgpt"];var answers={};
+function el(id){return document.getElementById(id)}
+function progress(){var n=ITEMS.filter(function(i){return answers[i]}).length;el("pc").textContent=n+" of "+ITEMS.length+" answered";el("pb").style.width=Math.round(n*100/ITEMS.length)+"%"}
+function show(id){var a=answers[id],st=el("st-"+id),c=el("card-"+id);if(!a||!st)return;st.className="state";c.classList.add("ok");
+ st.textContent=a.answer==="I did it"?"✓ Thank you! We'll watch for it to go live.":a.answer==="I got stuck"?"✓ Got it. We'll help you finish by email.":a.answer==="approved"?"✓ Got it. Thank you!":a.answer==="change"?"✓ Got it. We'll make that change.":a.answer==="offer"?"✓ Got it. We'll add your offer and show you the note again.":a.answer==="I need help"?"✓ Got it. We'll help you by email.":a.answer==="Done"?"✓ Thank you!":a.answer==="Yes, post to Instagram too"?"✓ Got it. We'll add Instagram to your weekly posts.":a.answer==="Not Instagram"?"✓ Got it. Nothing goes to your Instagram.":"✓ Saved: "+a.answer+". Thank you!";
+ [].forEach.call(c.querySelectorAll("[data-item=\""+id+"\"][data-ans]"),function(b){b.classList.toggle("sel",b.getAttribute("data-ans")===a.answer)});progress()}
+function fail(st,btn){st.className="state err";st.textContent="Not saved yet. Please try again, or just reply to our email.";if(btn)btn.disabled=false}
+function save(id,answer,note,btn){var st=el("st-"+id);
+ if(!TOKEN){st.textContent="Saved on this screen.";return}
+ if(btn)btn.disabled=true;st.className="state";st.textContent="Saving...";
+ var timer=setTimeout(function(){fail(st,btn)},10000);
+ fetch(API,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({token:TOKEN,answers:[{item:id,answer:answer,note:note||""}]})})
+ .then(function(r){return r.json()}).then(function(j){clearTimeout(timer);if(btn)btn.disabled=false;
+  if(j&&j.saved){answers[id]={answer:answer,note:note};var cg=el("chg-"+id);if(cg)cg.hidden=true;show(id)}else fail(st,btn)})
+ .catch(function(){clearTimeout(timer);fail(st,btn)})}
+[].forEach.call(document.querySelectorAll("[data-ans]"),function(b){b.addEventListener("click",function(){
+ var id=b.getAttribute("data-item"),a=b.getAttribute("data-ans");
+ if(a==="change"||a==="offer"||a==="I need help"||a==="I got stuck"||a.indexOf("I&#x27;ll type")>=0||a.indexOf("I'll type")>=0){var cg=el("chg-"+id);cg.hidden=false;cg.dataset.ans=a;el("n-"+id).focus();return}
+ save(id,a,"",b)})});
+[].forEach.call(document.querySelectorAll("button.send"),function(b){b.addEventListener("click",function(){
+ var id=b.getAttribute("data-item"),n=el("n-"+id).value.trim(),st=el("st-"+id);
+ if(!n){st.className="state err";st.textContent="Please type what you'd like, then tap the button.";return}
+ save(id,el("chg-"+id).dataset.ans||"change",n,b)})});
+[].forEach.call(document.querySelectorAll("button.qsend"),function(b){b.addEventListener("click",function(){
+ var id=b.getAttribute("data-item"),t=el("q-"+id),qs=el("qs-"+id),n=t.value.trim();if(!n){qs.textContent="Please type your question first.";return}
+ if(!TOKEN){qs.textContent="Saved on this screen.";return}
+ b.disabled=true;fetch(API,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({token:TOKEN,question:{item:id,note:n}})})
+ .then(function(r){return r.json()}).then(function(j){b.disabled=false;if(j&&j.saved){qs.textContent="Got it! Your question is sent. We'll answer by email.";t.value=""}else qs.textContent="Not sent yet. Please try again, or just reply to our email."})
+ .catch(function(){b.disabled=false;qs.textContent="Not sent yet. Please try again, or just reply to our email."})})});
+if(TOKEN)fetch(API+"/state?t="+TOKEN,{cache:"no-store"}).then(function(r){return r.json()}).then(function(j){Object.keys(j.answers||{}).forEach(function(id){if(ITEMS.indexOf(id)>=0){answers[id]=j.answers[id];show(id)}});progress()}).catch(function(){});
+progress();
+[].forEach.call(document.querySelectorAll("button.cbtn"),function(b){b.addEventListener("click",function(){var t=b.getAttribute("data-copy")||el(b.getAttribute("data-copy-from")).textContent;var ok=function(){b.textContent="Copied";setTimeout(function(){b.textContent="Copy"},2000)};if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(t).then(ok,function(){})}else{var x=document.createElement("textarea");x.value=t;document.body.appendChild(x);x.select();try{document.execCommand("copy");ok()}catch(e){}document.body.removeChild(x)}})});
+})();
+</script>
+</body></html>
