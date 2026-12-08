@@ -79,6 +79,7 @@ function validate(b) {
     note: s('note', 5000), revenue: s('revenue', 40),
     consent: b && (b.consent === true || b.consent === 'yes' || b.consent === 'on'),
     page: s('page', 120),
+    niche: (s('niche', 40).toLowerCase().match(/^[a-z]+(-[a-z]+){1,3}$/) || [''])[0],   // Dec 7 r3: the niche landing page slug, if any
   };
   const e = {};
   if (c.first_name.length < 1 || c.first_name.length > 60) e.first_name = 'Please add your first name.';
@@ -537,7 +538,7 @@ async function submit(req, env, now = new Date()) {
   await putJ(env, 'req:' + id, rec, KEEP);
   await env.KV.put('open:' + id, '1', { expirationTtl: KEEP });
   await putJ(env, 'lead:' + id, { id, received: rec.received, first_name: c.first_name, business_name: c.business_name, email: c.email,
-    phone: c.phone, trade: c.trade, town: c.town, revenue: c.revenue || '', consent: !!c.consent, page: c.page || '', test: rec.test });
+    phone: c.phone, trade: c.trade, town: c.town, revenue: c.revenue || '', consent: !!c.consent, page: c.page || '', niche: c.niche || '', test: rec.test });
   return json({ saved: true, id });
 }
 

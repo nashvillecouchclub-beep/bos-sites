@@ -127,6 +127,15 @@ await test('Federal holiday list 2026-2027 matches the calendar', () => {
   assert.equal(T.isBusinessDay(2026, 11, 27), true, 'day after Thanksgiving is a business day');
 });
 
+// ---------- Dec 7 r3: the niche landing page slug reaches the lead record ----------
+await test('niche slug from the niche page is kept on the lead; anything odd is dropped', async () => {
+  assert.equal(T.validate({ ...SHOP, niche: 'plumbing-water-heaters' }).clean.niche, 'plumbing-water-heaters');
+  assert.equal(T.validate({ ...SHOP, niche: 'HVAC-Commercial' }).clean.niche, 'hvac-commercial');
+  for (const bad of ['', '<script>', 'plumbing', 'a-b-c-d-e-f', 'x'.repeat(60)]) assert.equal(T.validate({ ...SHOP, niche: bad }).clean.niche, '');
+  const env = { KV: kv(), LOOKUP_URL: 'https://lookup.test/', LOOKUP_KEY: 'fake', STATUS_KEY: 'k'.repeat(32) };
+  const j = await (await T.submit(post({ ...SHOP, email: 'niche@fakeshop-test.com', niche: 'electrical-panel-upgrades' }), env, at('2026-11-17T10:30:00-06:00'))).json();
+  assert.equal(JSON.parse(env.KV.m.get('lead:' + j.id)).niche, 'electrical-panel-upgrades');
+});
 // ---------- LIVE off never sends to the owner ----------
 await test('LIVE off (default): owner delivery is blocked and makes no call', async () => {
   const f = fakeFetch(FIX);

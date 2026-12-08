@@ -1,0 +1,887 @@
+{
+ "note": "Dec 7 2026, round 2. One full page per sub-niche: every section is written for that niche. Slugs match engine data/niche_map.json. Facts only: no invented stats, clients or case studies; Example business names are marked Example; no promises of results.",
+ "pages": [
+  {
+   "slug": "plumbing-water-heaters",
+   "trade": "plumbing",
+   "trade_word": "plumbing",
+   "who": "water heater and tankless plumbers",
+   "example": "Smith Water Heaters",
+   "img": "waterheater.jpg",
+   "img_alt": "A wrench on the supply line of a water heater",
+   "meta": "For plumbers who install water heaters and tankless units: why those quotes go quiet, what brings them back, and the math on your own old quotes.",
+   "h1": "Your water heater quotes are worth more than you think.",
+   "lead": "A new tank or a tankless unit is a big number for a homeowner. Plenty of them say \"let me think about it\" while the old tank still works, and then nobody follows up. This page is about those quotes.",
+   "quiet_h": "Why water heater quotes go quiet",
+   "quiet_p": "Most of the time it is not a no. It is a pause.",
+   "quiet": [
+    {
+     "h": "The old tank still makes hot water.",
+     "p": "A leaking or rumbling tank feels urgent on the day you quote it. A week later it is still working, so the decision slides."
+    },
+    {
+     "h": "Tank or tankless is a real question.",
+     "p": "Homeowners compare the up-front price, gas line or electrical work, and how long each one lasts. If nobody answers those questions, the quote sits."
+    },
+    {
+     "h": "They wait on someone else.",
+     "p": "A spouse, a landlord or the next paycheck. The quote was fine. The timing was not."
+    }
+   ],
+   "works_h": "What brings them back",
+   "works": [
+    {
+     "h": "Follow up while the old tank still works.",
+     "p": "A short note that answers the tank vs tankless question in plain words keeps you first in line when it finally goes."
+    },
+    {
+     "h": "Ask past customers about the second home.",
+     "p": "People who liked their install have parents, rentals and neighbors with old tanks."
+    },
+    {
+     "h": "Reviews that name the unit sell the next one.",
+     "p": "A review that says \"installed our tankless in a day\" tells the next reader exactly what you do."
+    }
+   ],
+   "story": {
+    "job": "tankless water heater",
+    "age": "5 weeks",
+    "contact": "Dana",
+    "out": "Hi Dana, Mike at Smith Water Heaters here. I sent the quote for your tankless water heater a few weeks back and wanted to make sure it reached you. If the tank vs tankless question is holding things up, hit reply and I'll lay out both in plain words.",
+    "in": "Thanks for checking in. The old tank is still going but it's making noise. Is the price still good? Could you do it the week of the 18th?",
+    "win": "$4,200 tankless water heater, booked for the 18th."
+   },
+   "math": {
+    "job": "tankless water heater",
+    "price": 4200,
+    "count": 40
+   },
+   "timing_h": "When water heater work comes in",
+   "timing": [
+    {
+     "b": "First cold snap",
+     "p": "Incoming water gets colder and an old tank has to work harder. A note to past customers with older tanks goes out before it."
+    },
+    {
+     "b": "Flush reminders",
+     "p": "Past install customers get a once-a-year flush or descale reminder, which keeps your name in front of them."
+    },
+    {
+     "b": "Old quotes, on a schedule",
+     "p": "Every quiet quote gets a second note and a later check-in, so none of them just disappear."
+    }
+   ],
+   "report": [
+    [
+     "Dana R.",
+     "Booked",
+     "Tankless water heater quote, $4,200"
+    ],
+    [
+     "Chris P.",
+     "Replied",
+     "50-gallon gas tank quote, $1,900"
+    ],
+    [
+     "Pat L.",
+     "Following up",
+     "Heat pump water heater quote, $3,400"
+    ]
+   ],
+   "searches": [
+    "water heater replacement",
+    "tankless water heater install",
+    "no hot water",
+    "water heater leaking",
+    "water heater flush"
+   ],
+   "cta_h": "See what your own water heater quotes look like.",
+   "niche_job": "water heater"
+  },
+  {
+   "slug": "plumbing-drains-sewer",
+   "trade": "plumbing",
+   "trade_word": "plumbing",
+   "who": "drain and sewer plumbers",
+   "example": "Smith Drain and Sewer",
+   "img": "plumber.jpg",
+   "img_alt": "A plumber at work",
+   "meta": "For drain and sewer plumbers: why camera-inspection and line-repair quotes go quiet, what brings them back, and the math on your own old quotes.",
+   "h1": "The sewer line quote is still out there.",
+   "lead": "You clear the drain, show them the camera footage, quote the line repair, and they say they will call you. Then the drain works again. This page is about those repair quotes.",
+   "quiet_h": "Why sewer line quotes go quiet",
+   "quiet_p": "The drain works again after you clear it, so the big repair stops feeling urgent.",
+   "quiet": [
+    {
+     "h": "The emergency is over.",
+     "p": "Once water goes down the drain again, a line repair feels like something for later."
+    },
+    {
+     "h": "The number is big and the problem is underground.",
+     "p": "They saw roots or a belly on the camera, but it is hard to spend thousands on something you can't see."
+    },
+    {
+     "h": "The next backup goes to whoever answers first.",
+     "p": "When it backs up again, many people search instead of digging out your quote."
+    }
+   ],
+   "works_h": "What brings them back",
+   "works": [
+    {
+     "h": "Follow up before the next backup.",
+     "p": "A short check-in that reminds them what the camera showed keeps the repair on their mind and your name first."
+    },
+    {
+     "h": "Neighbors often have the same kind of line.",
+     "p": "Homes built around the same time often have the same pipe material. A note to the street near a job is a fair reason to reach out."
+    },
+    {
+     "h": "Be easy to find when it backs up at night.",
+     "p": "A complete Google profile with your hours and services helps the person searching at 2 am find you."
+    }
+   ],
+   "story": {
+    "job": "sewer line repair",
+    "age": "7 weeks",
+    "contact": "Dana",
+    "out": "Hi Dana, Mike at Smith Drain and Sewer here. When we cleared your main line we saw roots at about 40 feet on the camera, and I sent a quote for the repair. Checking it reached you. If you want to see the footage again before deciding, hit reply.",
+    "in": "It's been draining fine but I keep thinking about it. Can you do it before the holidays?",
+    "win": "$7,800 sewer line repair, booked for the 9th."
+   },
+   "math": {
+    "job": "sewer line repair",
+    "price": 7800,
+    "count": 20
+   },
+   "timing_h": "When drain and sewer work comes in",
+   "timing": [
+    {
+     "b": "Holidays and guests",
+     "p": "More people in the house means more load on the line. Past customers hear from you before the big gatherings."
+    },
+    {
+     "b": "Heavy rain",
+     "p": "Some older lines struggle after heavy rain. A plain reminder about the warning signs goes out ahead of the wet months."
+    },
+    {
+     "b": "After every clearing",
+     "p": "Anyone you cleared but didn't repair gets a later check-in, so the repair quote isn't forgotten."
+    }
+   ],
+   "report": [
+    [
+     "Dana R.",
+     "Booked",
+     "Sewer line repair quote, $7,800"
+    ],
+    [
+     "Chris P.",
+     "Replied",
+     "Camera inspection and spot repair, $2,600"
+    ],
+    [
+     "Pat L.",
+     "Following up",
+     "Cleanout install quote, $950"
+    ]
+   ],
+   "searches": [
+    "sewer line repair",
+    "drain cleaning",
+    "main line backup",
+    "sewer camera inspection",
+    "drain clog near me"
+   ],
+   "cta_h": "See what your own drain and sewer quotes look like.",
+   "niche_job": "drain and sewer"
+  },
+  {
+   "slug": "plumbing-repipe-remodel",
+   "trade": "plumbing",
+   "trade_word": "plumbing",
+   "who": "repipe and remodel plumbers",
+   "example": "Smith Repipe",
+   "img": "plumber.jpg",
+   "img_alt": "A plumber at work",
+   "meta": "For repipe and remodel plumbers: why whole-house repipe and remodel bids go quiet, what brings them back, and the math on your own old bids.",
+   "h1": "Repipe bids take time. They shouldn't take forever.",
+   "lead": "A whole-house repipe or a bathroom remodel is a planned project. Homeowners get a few bids, talk it over and wait for the right month. This page is about keeping your bid alive through that wait.",
+   "quiet_h": "Why repipe and remodel bids go quiet",
+   "quiet_p": "Big planned jobs have long decisions. Silence usually means \"not yet\".",
+   "quiet": [
+    {
+     "h": "They are collecting bids.",
+     "p": "Most people get more than one price on a job this size. The shop that stays helpful during the wait has an edge."
+    },
+    {
+     "h": "The project depends on other trades.",
+     "p": "A remodel waits on the contractor, the tile, the cabinets. Your part slides when theirs does."
+    },
+    {
+     "h": "Money and timing.",
+     "p": "Tax refunds, a bonus or a sale of another property often decide the month."
+    }
+   ],
+   "works_h": "What brings them back",
+   "works": [
+    {
+     "h": "Follow up on a schedule, not a whim.",
+     "p": "A note at two weeks, a check-in at six and another before the season they mentioned. Nothing pushy."
+    },
+    {
+     "h": "Show finished work.",
+     "p": "Photos of a finished repipe or a new bathroom you plumbed answer \"will my walls be a mess?\" better than words."
+    },
+    {
+     "h": "Remodelers and realtors send repeat work.",
+     "p": "A short note to the contractors and agents you've worked with keeps you their first call."
+    }
+   ],
+   "story": {
+    "job": "whole-house repipe",
+    "age": "9 weeks",
+    "contact": "Dana",
+    "out": "Hi Dana, Mike at Smith Repipe here. You mentioned you wanted to do the repipe after the holidays, so I'm checking in early to hold a spot for you. If you have questions about drywall patching or how long the water is off, hit reply.",
+    "in": "Good timing. We're ready. Can you send the dates you have in January?",
+    "win": "$9,600 whole-house repipe, booked for January."
+   },
+   "math": {
+    "job": "whole-house repipe",
+    "price": 9600,
+    "count": 20
+   },
+   "timing_h": "When repipe and remodel work comes in",
+   "timing": [
+    {
+     "b": "After the holidays",
+     "p": "Many homeowners plan projects for the new year. Bids from the fall get a check-in in early January."
+    },
+    {
+     "b": "Tax refund season",
+     "p": "Bids that stalled on money get a friendly note when budgets loosen."
+    },
+    {
+     "b": "Contractor calendars",
+     "p": "Remodelers and realtors you work with hear from you a few times a year."
+    }
+   ],
+   "report": [
+    [
+     "Dana R.",
+     "Booked",
+     "Whole-house repipe bid, $9,600"
+    ],
+    [
+     "Chris P.",
+     "Replied",
+     "Bathroom remodel rough-in bid, $3,800"
+    ],
+    [
+     "Pat L.",
+     "Following up",
+     "Kitchen remodel plumbing bid, $2,900"
+    ]
+   ],
+   "searches": [
+    "whole house repipe",
+    "repipe plumber",
+    "bathroom remodel plumber",
+    "pex repipe",
+    "galvanized pipe replacement"
+   ],
+   "cta_h": "See what your own repipe and remodel bids look like.",
+   "niche_job": "repipe and remodel"
+  },
+  {
+   "slug": "electrical-panel-upgrades",
+   "trade": "electrical",
+   "trade_word": "electrical",
+   "who": "panel upgrade and EV charger electricians",
+   "example": "Smith Panel and EV",
+   "img": "panel.jpg",
+   "img_alt": "An open electrical panel",
+   "meta": "For electricians who do panel upgrades and EV chargers: why those quotes go quiet, what brings them back, and the math on your own old quotes.",
+   "h1": "The panel upgrade they're thinking about is yours to lose.",
+   "lead": "A panel upgrade or an EV charger install usually starts with a reason: a new car, an addition, a heat pump, an old panel. Then the quote sits. This page is about those quotes.",
+   "quiet_h": "Why panel and EV quotes go quiet",
+   "quiet_p": "The reason for the job hasn't arrived yet, or it got pushed back.",
+   "quiet": [
+    {
+     "h": "The car isn't here yet.",
+     "p": "People get a charger quote before the car is delivered. When the delivery date moves, so does the job."
+    },
+    {
+     "h": "The permit and the utility feel like a hassle.",
+     "p": "If nobody explains who handles the permit and the utility, the homeowner waits."
+    },
+    {
+     "h": "It works today.",
+     "p": "An old panel that still works is easy to put off, even after you pointed out the problem."
+    }
+   ],
+   "works_h": "What brings them back",
+   "works": [
+    {
+     "h": "Follow up when their timing changes.",
+     "p": "A check-in around the delivery date, the addition or the new heat pump they mentioned."
+    },
+    {
+     "h": "Explain the permit in one line.",
+     "p": "\"We pull the permit and coordinate with the utility\" removes a reason to wait."
+    },
+    {
+     "h": "Reviews that name the job help most.",
+     "p": "\"Upgraded our panel and installed our charger in one visit\" tells the next reader what you do."
+    }
+   ],
+   "story": {
+    "job": "200-amp panel upgrade",
+    "age": "6 weeks",
+    "contact": "Dana",
+    "out": "Hi Dana, Mike at Smith Panel and EV here. I sent the quote for your 200-amp panel upgrade a few weeks back. You mentioned the new car was coming soon, so I wanted to check in. We handle the permit and the utility, if that helps.",
+    "in": "The car comes next month. Let's get the panel done first. What dates do you have?",
+    "win": "$3,900 panel upgrade, booked for the 14th."
+   },
+   "math": {
+    "job": "200-amp panel upgrade",
+    "price": 3900,
+    "count": 40
+   },
+   "timing_h": "When panel and EV work comes in",
+   "timing": [
+    {
+     "b": "Around new cars",
+     "p": "Past customers and old quotes hear from you in a plain way: if you're getting an EV, here's what the house needs."
+    },
+    {
+     "b": "Before big appliances",
+     "p": "Heat pumps, hot tubs and additions often need more capacity. Those quotes get a check-in when the project moves."
+    },
+    {
+     "b": "Old quotes, on a schedule",
+     "p": "Every quiet panel or charger quote gets a second note and a later check-in."
+    }
+   ],
+   "report": [
+    [
+     "Dana R.",
+     "Booked",
+     "200-amp panel upgrade quote, $3,900"
+    ],
+    [
+     "Chris P.",
+     "Replied",
+     "Level 2 EV charger install, $1,450"
+    ],
+    [
+     "Pat L.",
+     "Following up",
+     "Panel and charger together, $5,100"
+    ]
+   ],
+   "searches": [
+    "panel upgrade",
+    "200 amp service upgrade",
+    "EV charger installation",
+    "electrician near me",
+    "electrical panel replacement"
+   ],
+   "cta_h": "See what your own panel and EV quotes look like.",
+   "niche_job": "panel upgrade and EV charger"
+  },
+  {
+   "slug": "electrical-generators",
+   "trade": "electrical",
+   "trade_word": "electrical",
+   "who": "generator electricians",
+   "example": "Smith Generators",
+   "img": "electrician.jpg",
+   "img_alt": "An electrician at work",
+   "meta": "For electricians who install standby generators: why generator quotes go quiet, what brings them back, and the math on your own old quotes.",
+   "h1": "Generator quotes go quiet when the lights come back on.",
+   "lead": "A standby generator is a big decision. Many people ask for a quote during or right after an outage, then power comes back and the urgency fades. This page is about those quotes.",
+   "quiet_h": "Why generator quotes go quiet",
+   "quiet_p": "The reason they called you is gone, for now.",
+   "quiet": [
+    {
+     "h": "The power came back.",
+     "p": "The quote was requested in the middle of a bad week. By the time it arrives, life is normal again."
+    },
+    {
+     "h": "It's a large number.",
+     "p": "Unit, pad, transfer switch, gas line and permit add up. Without a clear breakdown, people stall."
+    },
+    {
+     "h": "Gas and permits feel complicated.",
+     "p": "If it isn't clear who handles the gas hookup and the inspection, the homeowner waits."
+    }
+   ],
+   "works_h": "What brings them back",
+   "works": [
+    {
+     "h": "Follow up before the next stormy season.",
+     "p": "A calm note before the season they worry about, not a scare. They already know why they asked."
+    },
+    {
+     "h": "Remind past customers about service.",
+     "p": "Generators need regular maintenance. A yearly reminder keeps owners coming back and talking about you."
+    },
+    {
+     "h": "Explain what's included.",
+     "p": "A plain list of what the quote covers (unit, switch, gas, permit) removes guesswork."
+    }
+   ],
+   "story": {
+    "job": "standby generator install",
+    "age": "8 weeks",
+    "contact": "Dana",
+    "out": "Hi Dana, Mike at Smith Generators here. I sent your standby generator quote after the outage in the fall. Checking it reached you. It covers the unit, transfer switch, gas hookup and permit. If any line is unclear, hit reply.",
+    "in": "We kept meaning to get back to you. If we do it now, could it be in before spring?",
+    "win": "$11,500 standby generator install, booked for February."
+   },
+   "math": {
+    "job": "standby generator install",
+    "price": 11500,
+    "count": 20
+   },
+   "timing_h": "When generator work comes in",
+   "timing": [
+    {
+     "b": "Before your stormy season",
+     "p": "Old quotes and past customers get a calm check-in before the time of year your area loses power most."
+    },
+    {
+     "b": "Yearly service",
+     "p": "Every install customer gets a maintenance reminder, which keeps the unit ready and your name in front of them."
+    },
+    {
+     "b": "After an outage",
+     "p": "Anyone who asked for a quote during an outage gets a later follow-up, once things settle."
+    }
+   ],
+   "report": [
+    [
+     "Dana R.",
+     "Booked",
+     "Standby generator install quote, $11,500"
+    ],
+    [
+     "Chris P.",
+     "Replied",
+     "Transfer switch and portable inlet, $1,600"
+    ],
+    [
+     "Pat L.",
+     "Following up",
+     "Generator yearly service, $350"
+    ]
+   ],
+   "searches": [
+    "whole house generator",
+    "standby generator installation",
+    "generator transfer switch",
+    "generator service",
+    "generator installer near me"
+   ],
+   "cta_h": "See what your own generator quotes look like.",
+   "niche_job": "generator"
+  },
+  {
+   "slug": "electrical-lighting-remodel",
+   "trade": "electrical",
+   "trade_word": "electrical",
+   "who": "lighting and remodel electricians",
+   "example": "Smith Lighting",
+   "img": "electrician.jpg",
+   "img_alt": "An electrician at work",
+   "meta": "For electricians who do lighting and remodel work: why those bids go quiet, what brings them back, and the math on your own old bids.",
+   "h1": "Remodel and lighting bids wait on everyone else.",
+   "lead": "Recessed lights, a kitchen remodel, a finished basement. Your bid is one piece of a bigger project, and it moves when the project moves. This page is about keeping that bid alive.",
+   "quiet_h": "Why lighting and remodel bids go quiet",
+   "quiet_p": "The project stalls, so your part stalls with it.",
+   "quiet": [
+    {
+     "h": "The contractor sets the schedule.",
+     "p": "Framing, drywall and cabinets come first. Your bid waits until they're ready."
+    },
+    {
+     "h": "Lighting is easy to trim from a budget.",
+     "p": "When a remodel runs over, extra lights and fixtures are often the first thing cut or delayed."
+    },
+    {
+     "h": "They're picking fixtures.",
+     "p": "Homeowners can spend weeks choosing what goes in the ceiling."
+    }
+   ],
+   "works_h": "What brings them back",
+   "works": [
+    {
+     "h": "Follow up when the project moves.",
+     "p": "A check-in timed to the stage they told you about: after demo, after framing, before drywall."
+    },
+    {
+     "h": "Show finished rooms.",
+     "p": "Photos of a lit kitchen or a finished basement help people picture it and stop trimming it."
+    },
+    {
+     "h": "Stay in touch with contractors.",
+     "p": "Remodelers and builders you've worked with hear from you a few times a year."
+    }
+   ],
+   "story": {
+    "job": "kitchen lighting and remodel wiring",
+    "age": "6 weeks",
+    "contact": "Dana",
+    "out": "Hi Dana, Mike at Smith Lighting here. I sent the bid for the kitchen lighting and wiring a few weeks back. You said the cabinets were the holdup, so I'm checking in. If you want help picking the fixtures, hit reply.",
+    "in": "Cabinets come next week, so we're close. Can you be there right after they're in?",
+    "win": "$4,800 kitchen lighting and wiring, booked for the 21st."
+   },
+   "math": {
+    "job": "kitchen lighting and wiring",
+    "price": 4800,
+    "count": 20
+   },
+   "timing_h": "When lighting and remodel work comes in",
+   "timing": [
+    {
+     "b": "Project milestones",
+     "p": "Bids get check-ins timed to where the project is, not a random date."
+    },
+    {
+     "b": "Short winter days",
+     "p": "Past customers hear about outdoor and indoor lighting when the evenings get dark."
+    },
+    {
+     "b": "Contractor calendars",
+     "p": "The builders and remodelers you work with hear from you a few times a year."
+    }
+   ],
+   "report": [
+    [
+     "Dana R.",
+     "Booked",
+     "Kitchen lighting and wiring bid, $4,800"
+    ],
+    [
+     "Chris P.",
+     "Replied",
+     "Basement finish wiring bid, $6,200"
+    ],
+    [
+     "Pat L.",
+     "Following up",
+     "Recessed lighting, 10 cans, $1,900"
+    ]
+   ],
+   "searches": [
+    "recessed lighting installation",
+    "kitchen remodel electrician",
+    "basement wiring",
+    "light fixture installation",
+    "landscape lighting"
+   ],
+   "cta_h": "See what your own lighting and remodel bids look like.",
+   "niche_job": "lighting and remodel wiring"
+  },
+  {
+   "slug": "hvac-replacement",
+   "trade": "hvac",
+   "trade_word": "heating and air",
+   "who": "heating and air replacement shops",
+   "example": "Smith Heating",
+   "img": "condenser.jpg",
+   "img_alt": "An outdoor air conditioning unit",
+   "meta": "For heating and air shops that replace systems: why replacement quotes go quiet, what brings them back, and the math on your own old quotes.",
+   "h1": "The system quote they're sitting on is still yours.",
+   "lead": "A full system replacement is one of the biggest repair bills a homeowner gets. Many of them hold off while the old unit limps along. This page is about those replacement quotes.",
+   "quiet_h": "Why replacement quotes go quiet",
+   "quiet_p": "The old system is still running, so the decision waits.",
+   "quiet": [
+    {
+     "h": "The repair bought time.",
+     "p": "You fixed it for now and quoted a replacement. Now it works, so the quote sits."
+    },
+    {
+     "h": "Too many choices.",
+     "p": "Two or three system options, efficiency levels and financing. Without help, people put it off."
+    },
+    {
+     "h": "The weather turned mild.",
+     "p": "When it's not hot or cold, nobody thinks about their heat pump."
+    }
+   ],
+   "works_h": "What brings them back",
+   "works": [
+    {
+     "h": "Follow up before the season turns.",
+     "p": "A short note before the first heat wave or cold snap reminds them the old unit has to make it through."
+    },
+    {
+     "h": "Past repair customers are future replacements.",
+     "p": "Customers with older units hear from you before the season, not after it breaks."
+    },
+    {
+     "h": "Reviews that mention comfort sell systems.",
+     "p": "\"The upstairs is finally cool\" tells the next reader more than five stars alone."
+    }
+   ],
+   "story": {
+    "job": "heat pump system",
+    "age": "6 weeks",
+    "contact": "Dana",
+    "out": "Hi Dana, Mike at Smith Heating here. I sent the quote for a new heat pump system after we patched your old one. Checking it reached you before the cold weather. If the options were confusing, hit reply and I'll narrow it down.",
+    "in": "The old one is making noise again. Can we go with the middle option and do it the week of the 18th?",
+    "win": "$11,200 heat pump system, booked for the 18th."
+   },
+   "math": {
+    "job": "heat pump system",
+    "price": 11200,
+    "count": 40
+   },
+   "timing_h": "When replacement work comes in",
+   "timing": [
+    {
+     "b": "Before the first heat wave",
+     "p": "Old quotes and customers with older units hear from you while there's still time to plan."
+    },
+    {
+     "b": "Before the first cold snap",
+     "p": "Same thing in the fall, before the heat is on every night."
+    },
+    {
+     "b": "Tune-up season",
+     "p": "Past customers get a tune-up reminder, which often leads back to the replacement conversation."
+    }
+   ],
+   "report": [
+    [
+     "Dana R.",
+     "Booked",
+     "Heat pump system quote, $11,200"
+    ],
+    [
+     "Chris P.",
+     "Replied",
+     "Gas furnace and AC replacement, $13,400"
+    ],
+    [
+     "Pat L.",
+     "Following up",
+     "AC condenser replacement, $5,600"
+    ]
+   ],
+   "searches": [
+    "ac replacement",
+    "heat pump installation",
+    "furnace replacement",
+    "new hvac system cost",
+    "hvac company near me"
+   ],
+   "cta_h": "See what your own replacement quotes look like.",
+   "niche_job": "system replacement"
+  },
+  {
+   "slug": "hvac-ductless",
+   "trade": "hvac",
+   "trade_word": "heating and air",
+   "who": "ductless and mini-split shops",
+   "example": "Smith Mini-Split",
+   "img": "thermostat.jpg",
+   "img_alt": "A thermostat on a wall",
+   "meta": "For shops that install ductless mini-splits: why mini-split quotes go quiet, what brings them back, and the math on your own old quotes.",
+   "h1": "The room that's always too hot is still too hot.",
+   "lead": "Ductless jobs often start with one problem room: a bonus room, a garage, an addition, a sunroom. The homeowner asks for a quote, then lives with it a little longer. This page is about those mini-split quotes.",
+   "quiet_h": "Why mini-split quotes go quiet",
+   "quiet_p": "It's one room, so it's easy to put off.",
+   "quiet": [
+    {
+     "h": "It isn't the whole house.",
+     "p": "A room that's uncomfortable feels less urgent than a broken system."
+    },
+    {
+     "h": "They have questions about the look.",
+     "p": "Where does the head go? What about the line set outside? If nobody answers, the quote sits."
+    },
+    {
+     "h": "They're comparing single-zone and multi-zone.",
+     "p": "Adding a second room can change the price a lot, and people stall while they decide."
+    }
+   ],
+   "works_h": "What brings them back",
+   "works": [
+    {
+     "h": "Answer the common questions in the follow-up.",
+     "p": "Where the head goes, how loud it is and how the line set is run, in two or three plain lines."
+    },
+    {
+     "h": "Garages, additions and bonus rooms.",
+     "p": "Past customers who mentioned a hard-to-cool room hear about ductless before summer."
+    },
+    {
+     "h": "Show photos of real installs.",
+     "p": "A clean head on a wall and a tidy line set answer \"what will it look like?\""
+    }
+   ],
+   "story": {
+    "job": "two-zone mini-split",
+    "age": "5 weeks",
+    "contact": "Dana",
+    "out": "Hi Dana, Mike at Smith Mini-Split here. I sent the quote for the two-zone mini-split in your bonus room and garage. Checking it reached you. If you're unsure where the heads would go, hit reply and I'll send photos of a similar install.",
+    "in": "Photos would help. If it looks clean, we'd like it done before summer.",
+    "win": "$7,400 two-zone mini-split, booked for April."
+   },
+   "math": {
+    "job": "two-zone mini-split",
+    "price": 7400,
+    "count": 20
+   },
+   "timing_h": "When ductless work comes in",
+   "timing": [
+    {
+     "b": "Before summer",
+     "p": "The bonus room over the garage gets hot first. Old quotes hear from you while it's still spring."
+    },
+    {
+     "b": "Before winter",
+     "p": "Additions and sunrooms get cold first. Same note in the fall."
+    },
+    {
+     "b": "Cleaning reminders",
+     "p": "Install customers get a yearly filter and coil cleaning reminder."
+    }
+   ],
+   "report": [
+    [
+     "Dana R.",
+     "Booked",
+     "Two-zone mini-split quote, $7,400"
+    ],
+    [
+     "Chris P.",
+     "Replied",
+     "Single-zone garage mini-split, $4,100"
+    ],
+    [
+     "Pat L.",
+     "Following up",
+     "Sunroom mini-split, $4,500"
+    ]
+   ],
+   "searches": [
+    "mini split installation",
+    "ductless ac",
+    "ductless heat pump",
+    "garage mini split",
+    "bonus room too hot"
+   ],
+   "cta_h": "See what your own mini-split quotes look like.",
+   "niche_job": "ductless and mini-split"
+  },
+  {
+   "slug": "hvac-commercial",
+   "trade": "hvac",
+   "trade_word": "heating and air",
+   "who": "commercial heating and air shops",
+   "example": "Smith Commercial Air",
+   "img": "van.jpg",
+   "img_alt": "A service van",
+   "meta": "For commercial heating and air service shops: why proposals and service agreements go quiet with business customers and property managers, and what brings them back.",
+   "h1": "Your commercial proposals are sitting in someone's inbox.",
+   "lead": "Commercial work runs on proposals, service agreements and property managers who juggle many vendors. A rooftop unit proposal can sit for months while it waits on a budget. This page is about those proposals and the business customers behind them.",
+   "quiet_h": "Why commercial proposals go quiet",
+   "quiet_p": "It is rarely a no. It is a budget, a boss or a busy manager.",
+   "quiet": [
+    {
+     "h": "It waits on a budget cycle.",
+     "p": "A facilities manager may agree the rooftop unit needs replacing and still have to wait for next year's budget."
+    },
+    {
+     "h": "Someone else signs.",
+     "p": "The person you met isn't always the person who approves. The proposal gets passed up and forgotten."
+    },
+    {
+     "h": "Managers get a lot of vendor email.",
+     "p": "A property manager with many buildings hears from a lot of vendors. Yours has to be short and useful to get read."
+    }
+   ],
+   "works_h": "What brings them back",
+   "works": [
+    {
+     "h": "Follow up with the budget calendar in mind.",
+     "p": "Ask when budgets are set, then check in before that date with the proposal ready to approve."
+    },
+    {
+     "h": "Service agreements lead to replacements.",
+     "p": "Business customers on a maintenance agreement already know your work. Lapsed agreements get a renewal note before the season."
+    },
+    {
+     "h": "Managers talk to other managers.",
+     "p": "A property manager who's happy with you may run more buildings. A short note asking if any others need service is fair."
+    }
+   ],
+   "story": {
+    "job": "rooftop unit replacement",
+    "age": "10 weeks",
+    "contact": "Dana",
+    "out": "Hi Dana, Mike at Smith Commercial Air here. I sent the proposal for replacing the two rooftop units at your Main Street building. You mentioned budgets get set in January, so I'm checking in ahead of that. If it helps, I can split it into two phases.",
+    "in": "Two phases would help a lot. Send that version and I'll put it in front of the owner this month.",
+    "win": "Phase 1 rooftop unit replacement, $18,500, approved."
+   },
+   "math": {
+    "job": "rooftop unit replacement",
+    "price": 18500,
+    "count": 20,
+    "word": "proposals"
+   },
+   "timing_h": "When commercial work comes in",
+   "timing": [
+    {
+     "b": "Before budgets are set",
+     "p": "Open proposals get a check-in ahead of each customer's budget date, with an option to phase the work if that helps."
+    },
+    {
+     "b": "Before cooling and heating season",
+     "p": "Business customers and property managers get a pre-season maintenance note, so their tenants aren't the ones calling."
+    },
+    {
+     "b": "Agreement renewals",
+     "p": "Service agreements that are about to lapse, or already did, get a renewal note."
+    }
+   ],
+   "report": [
+    [
+     "Dana R., facilities manager",
+     "Approved",
+     "Rooftop unit replacement, phase 1, $18,500"
+    ],
+    [
+     "Chris P., property manager",
+     "Replied",
+     "Quarterly service agreement, 4 buildings, $6,400 a year"
+    ],
+    [
+     "Pat L., office owner",
+     "Following up",
+     "Split system replacement, $9,800"
+    ]
+   ],
+   "searches": [
+    "commercial hvac service",
+    "rooftop unit repair",
+    "commercial ac repair",
+    "hvac maintenance contract",
+    "commercial heating repair"
+   ],
+   "bundle_h": "We bring back the commercial work you almost had.",
+   "bundle": [
+    "Old proposals that went quiet get a short, useful follow-up in your voice.",
+    "Past business customers and lapsed service agreements get a renewal note before the season.",
+    "Businesses near the buildings you already service hear about you.",
+    "Your reviews answered, your Google profile kept complete, a list of local businesses and property managers, and mailers to businesses near your accounts.",
+    "A one-page report every Friday, in your own numbers."
+   ],
+   "cta_h": "See what your own commercial proposals look like.",
+   "niche_job": "commercial"
+  }
+ ]
+}
