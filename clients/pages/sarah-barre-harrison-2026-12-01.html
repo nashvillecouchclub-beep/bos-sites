@@ -83,12 +83,27 @@ button.send,button.qsend{margin-top:8px;background:var(--navy);color:#fff;border
 <div class="top"><div class="wrap"><svg aria-hidden="true" width="42" height="42" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="hlg" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stop-color="#fff3c8"/><stop offset=".45" stop-color="#EDB547"/><stop offset="1" stop-color="#9c6c18"/></linearGradient><linearGradient id="hlt" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#FFD56B"/><stop offset="1" stop-color="#c08a23"/></linearGradient><radialGradient cx=".5" cy=".35" id="hln" r=".7"><stop offset="0" stop-color="#2a3a86"/><stop offset=".7" stop-color="#0e1636"/><stop offset="1" stop-color="#070b20"/></radialGradient></defs><g><circle cx="50" cy="50" fill="url(#hlg)" r="50"/><circle cx="50" cy="50" fill="url(#hln)" r="42"/><g transform="rotate(-6 50 52)"><rect fill="#F6F1E7" height="48" rx="7" width="56" x="22" y="27"/><path d="M22 34a7 7 0 0 1 7-7h42a7 7 0 0 1 7 7v4h-56z" fill="#16204A"/><rect fill="url(#hlg)" height="11" rx="2.5" width="5" x="34" y="21"/><rect fill="url(#hlg)" height="11" rx="2.5" width="5" x="61" y="21"/><rect fill="#e2d8c4" height="14" rx="3" width="22" x="26" y="42"/><path d="M32 45.5l10 7m0 -7l-10 7" stroke="#E5484D" stroke-linecap="round" stroke-width="3"/><rect fill="url(#hlt)" height="14" rx="3" width="22" x="52" y="42"/><rect fill="url(#hlt)" height="14" rx="3" width="22" x="26" y="58"/><rect fill="url(#hlt)" height="14" rx="3" width="22" x="52" y="58"/></g></g></svg><div class="word"><b>BOOKED OUT</b><span>SOLUTIONS</span></div></div></div>
 <div class="hero"><div class="wrap">
 <h1>Sarah Barre Harrison Photography: <em>your week of Dec 7</em></h1>
-<p>Hi Sarah, we added 6 quick taps right below, about 3 minutes in all. They let us start bringing you new clients this week. Nothing goes out until you OK it. Your other answers are saved further down. Thank you!</p>
+<p>Hi Sarah, thank you for answering every card! There&#x27;s one new tap right below: your review note with the change you asked for. Nothing goes out until you OK it. Your other answers are saved further down.</p>
 </div></div>
-<div class="prog"><div class="wrap"><span id="pc">0 of 14 answered</span><div class="track"><i id="pb"></i></div></div></div>
+<div class="prog"><div class="wrap"><span id="pc">0 of 15 answered</span><div class="track"><i id="pb"></i></div></div></div>
 <main><div class="wrap">
+<section class="general" id="new11"><h2 style="font-size:24px">New Dec 11: one tap</h2><p class="note" style="margin:0">Thank you for answering every card this morning! One quick look at the change you asked for.</p></section>
+<article class="card" id="card-reviewask2" data-item="reviewask2">
+<div class="num">Dec 11</div><h2>Your review note, with your change</h2>
+<p class="time">one tap</p>
+<p class="why">You asked us to let past clients who reviewed your old profile know why they&#x27;re getting this. We added a short explanation in the second paragraph. Nothing goes out until you tap Looks good.</p>
+<figure class="post"><div class="plabel">The note (subject: A quick favor from Sarah)</div><figcaption><p>Hi [first name],</p><p>Thank you again for choosing me for your photos!</p><p>If you left me a Google review before, thank you so much! My old Google profile was removed earlier this year and those reviews went with it. That&#x27;s why you&#x27;re getting this note!</p><p>If you have a minute, a short review on my new profile would mean a lot and helps other people find me:<br>g.page/r/CdpNR8hPP3alEBM/review</p><p>No pressure at all, and thank you!</p><p>Sarah<br>Sarah Barre Harrison Photography</p></figcaption></figure>
+<div class="choice"><button data-item="reviewask2" data-ans="approved">Looks good, send it</button><button class="alt" data-item="reviewask2" data-ans="change">Change something</button></div>
+<div class="chg" id="chg-reviewask2" hidden><label for="n-reviewask2">What should we change?</label><textarea id="n-reviewask2" rows="3"></textarea><button class="send" data-item="reviewask2">Send my change</button></div>
+<p class="default">Goes out a few a day, and each person gets it once. Anyone who asks not to hear from you won&#x27;t get it. No gifts or discounts for reviews, ever.</p>
+<div class="state" id="st-reviewask2"></div>
+</article>
 <section class="general" id="did"><h2 style="font-size:24px">What we did for you</h2>
 <ul class="known">
+<li><b>Dec 11:</b> Your website&#x27;s thank-you page now tells people what happens next after they send an inquiry.</li>
+<li><b>Dec 11:</b> Your Facebook Page now shows your new, shorter bio.</li>
+<li><b>Dec 11:</b> Started reaching out to local businesses for you, with the notes you OK&#x27;d: 11 sent today. Replies go straight to your email.</li>
+<li><b>Dec 11:</b> Asked Google why your Dec 3 profile edit is still &quot;being reviewed&quot;. We&#x27;ll let you know what they say.</li>
 <li><b>Nov 25:</b> Set your Thanksgiving hours on Google, so people saw you were closed Thursday and Friday.</li>
 <li><b>Nov 27:</b> Sent your first Friday report.</li>
 <li><b>Nov 30:</b> Matched the hours on your website&#x27;s Inquiries page to your Google hours (Saturday 9 to 4, Sunday 9 to 3).</li>
@@ -286,7 +301,7 @@ button.send,button.qsend{margin-top:8px;background:var(--navy);color:#fff;border
 <script>
 (function(){
 var TOKEN=(location.pathname.match(/\/c\/([a-f0-9]{32,64})/)||[])[1]||"";
-var API="/api/client-answer";var ITEMS=["outreach","videos","reviewask","minisession","fbbio","yelp","instagram","platforms","holiday","pixieset","access","posts","clients","chatgpt"];var answers={};
+var API="/api/client-answer";var ITEMS=["reviewask2","outreach","videos","reviewask","minisession","fbbio","yelp","instagram","platforms","holiday","pixieset","access","posts","clients","chatgpt"];var answers={};
 function el(id){return document.getElementById(id)}
 function progress(){var n=ITEMS.filter(function(i){return answers[i]}).length;el("pc").textContent=n+" of "+ITEMS.length+" answered";el("pb").style.width=Math.round(n*100/ITEMS.length)+"%"}
 function show(id){var a=answers[id],st=el("st-"+id),c=el("card-"+id);if(!a||!st)return;st.className="state";c.classList.add("ok");
