@@ -16,6 +16,11 @@
 //   qlog:<time>:<token>   one row per question (90 days)
 //   test:<token>          the TEST save done at deploy (never a client answer)
 //   html:<token>          the page itself (built by tools/make_client_page.py)
+//   src:<token>           OPTIONAL (Dec 13 2026): repo path of the page file, e.g. clients/pages/sarah-barre-harrison-2026-12-01.html.
+//                         When set, the page html and its register (<same name>.register.json) are read from bos-sites main
+//                         (public repo, raw.githubusercontent.com), so a merged PR is live with no KV write. Register items from
+//                         the repo are added on top of page:<token> (KV items are kept, repo wins on the same id). If GitHub can't
+//                         be reached, the old html:/page: keys are used. agg:/q:/ans: are never touched by this.
 //   alert:last            result of the last alert email (when ALERT_TO is set)
 // Alert email: optional (env.ALERT_TO via FormSubmit). OFF since Nov 15: FormSubmit rate-limits Worker IPs (429).
 // Alerts are sent by the client-pages scheduled task instead. No secrets in this file. Nothing here sends anything to a client.
@@ -23,6 +28,45 @@
 const TOKEN = /^[a-f0-9]{32,64}$/;
 const ITEM = /^[a-z0-9][a-z0-9-]{0,60}$/;
 const BASE = ['approved', 'change', 'done', 'help'];
+const SRC = /^clients\/pages\/[a-z0-9][a-z0-9-]{0,80}\.html$/;
+const RAW = 'https://raw.githubusercontent.com/nashvillecouchclub-beep/bos-sites/main/';
+
+// Repo-backed page (Dec 13): returns {html, page} with KV fallback.
+async function getSrc(env, token) {
+  const src = await env.KV.get('src:' + token);
+  return src && SRC.test(src) ? src : null;
+}
+async function rawGet(path, fresh) {
+  try {
+    const r = await fetch(RAW + path + (fresh ? '?v=' + Date.now() : ''), fresh ? {} : { cf: { cacheTtl: 60, cacheEverything: true } });
+    return r.status === 200 ? await r.text() : null;
+  } catch { return null; }
+}
+async function repoReg(src, fresh) {
+  const t = await rawGet(src.replace(/\.html$/, '.register.json'), fresh);
+  let reg = null; try { reg = t ? JSON.parse(t) : null; } catch { reg = null; }
+  return reg && reg.client && reg.items && typeof reg.items === 'object' && !Array.isArray(reg.items) ? reg : null;
+}
+async function loadPage(env, token, fresh) {
+  const kv = JSON.parse((await env.KV.get('page:' + token)) || 'null');
+  const src = await getSrc(env, token);
+  if (!src) return kv;
+  const reg = await repoReg(src, fresh);
+  if (!reg || (kv && reg.client && kv.client && reg.client !== kv.client)) return kv;
+  const base = kv || { client: reg.client, client_name: reg.client_name, week: reg.week, items: {} };
+  return { ...base, items: { ...(base.items || {}), ...reg.items } };
+}
+async function loadHtml(env, token) {
+  const src = await getSrc(env, token);
+  if (src) {
+    // Serve the repo page only when its register also loads, so every card shown can be saved.
+    const [h, reg] = await Promise.all([rawGet(src), repoReg(src)]);
+    const kv = JSON.parse((await env.KV.get('page:' + token)) || 'null');
+    const same = !kv || !kv.client || reg && reg.client === kv.client;
+    if (h && reg && same && h.length > 1000 && /<html/i.test(h)) return h;
+  }
+  return await env.KV.get('html:' + token);
+}
 
 export default {
   async fetch(req, env, ctx) {
@@ -35,7 +79,7 @@ export default {
       const m = p.match(/^\/c\/([a-f0-9]{32,64})$/);
       if (m && req.method === 'GET') {
         if (!u.pathname.endsWith('/')) return Response.redirect(`https://getbookedoutsolutions.com/c/${m[1]}/`, 301);
-        const html = await env.KV.get('html:' + m[1]);
+        const html = await loadHtml(env, m[1]);
         return new Response(html || GONE, { status: html ? 200 : 404, headers: {
           'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store',
           'x-robots-tag': 'noindex, nofollow', 'referrer-policy': 'no-referrer', 'x-frame-options': 'SAMEORIGIN' } });
@@ -53,8 +97,11 @@ async function answer(req, env, ctx) {
   let b; try { b = JSON.parse(raw); } catch { return json({ saved: false, error: 'bad json' }, 400); }
   const token = String(b.token || '');
   if (!TOKEN.test(token)) return json({ saved: false, error: 'bad page' }, 400);
-  const page = JSON.parse((await env.KV.get('page:' + token)) || 'null');
+  let page = await loadPage(env, token);
   if (!page) return json({ saved: false, error: 'unknown page' }, 404);
+  // A card just merged can be newer than the cached register: re-read it fresh once before refusing.
+  const want = [].concat(Array.isArray(b.answers) ? b.answers.map((a) => String(a && a.item || '')) : [], b.question && b.question.item && b.question.item !== '_general' ? [String(b.question.item)] : []);
+  if (want.some((i) => !(page.items && page.items[i])) && (await getSrc(env, token))) page = (await loadPage(env, token, true)) || page;
   const now = new Date().toISOString();
   if (b.test === true) {
     await env.KV.put('test:' + token, JSON.stringify({ time: now, note: String(b.note || '').slice(0, 200) }), { expirationTtl: 60 * 60 * 24 * 30 });
@@ -108,7 +155,7 @@ async function question(env, page, token, q, now) {
 async function state(u, env) {
   const token = u.searchParams.get('t') || '';
   if (!TOKEN.test(token)) return json({ error: 'bad page' }, 400);
-  if (!(await env.KV.get('page:' + token))) return json({ error: 'unknown page' }, 404);
+  if (!(await env.KV.get('page:' + token)) && !(await getSrc(env, token))) return json({ error: 'unknown page' }, 404);
   const out = JSON.parse((await env.KV.get('agg:' + token)) || '{}');
   const keys = (await env.KV.list({ prefix: `ans:${token}:` })).keys;
   for (const k of keys) {
