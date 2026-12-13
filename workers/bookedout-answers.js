@@ -38,7 +38,7 @@ async function getSrc(env, token) {
 }
 async function rawGet(path, fresh) {
   try {
-    const r = await fetch(RAW + path + (fresh ? '?v=' + Date.now() : ''), fresh ? {} : { cf: { cacheTtl: 60, cacheEverything: true } });
+    const r = await fetch(RAW + path + (fresh ? '?v=' + Date.now() : ''), Object.assign({ signal: AbortSignal.timeout(3000) }, fresh ? {} : { cf: { cacheTtl: 60, cacheEverything: true } }));
     return r.status === 200 ? await r.text() : null;
   } catch { return null; }
 }
