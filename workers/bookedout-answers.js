@@ -5,6 +5,7 @@
 //   POST /api/client-answer        {token, answers:[{item, answer, note}], test?}  -> saves, returns {saved:true}
 //   POST /api/client-answer        {token, question:{item|'_general', note}}       -> saves a question (not an answer)
 //   GET  /api/client-answer/state?t=<token>                                         -> that page's saved answers
+// Card price30 (kind "price", B13 Dec 13): answer must be exactly 'Too high' | 'Fair' | 'Too low'; note optional, max 300 chars.
 // Storage (KV binding KV):
 //   page:<token>          the page register (written by the weekly client-pages task through the Cloudflare API)
 //                         {client, client_name, week, created, items:{<id>:{title, choices?}}}
@@ -47,6 +48,12 @@ export default {
   },
 };
 
+// B13 (Rickey approved Dec 13): the day-30 "Is this priced right?" card. Strict: only these three answers
+// (no approved/change/done/help), optional short note. Feeds "price by wave" planning via agg:/ans:/log: like any card.
+const PRICE = ['Too high', 'Fair', 'Too low'];
+const PRICE_NOTE_MAX = 300;
+const isPriceItem = (item, def) => item === 'price30' || (def && def.kind === 'price');
+
 async function answer(req, env, ctx) {
   const raw = await req.text();
   if (raw.length > 20000) return json({ saved: false, error: 'too big' }, 413);
@@ -69,7 +76,11 @@ async function answer(req, env, ctx) {
     const def = page.items && page.items[item];
     if (!ITEM.test(item) || !def) return json({ saved: false, error: 'unknown item ' + item.slice(0, 40) }, 400);
     const ans = String(a.answer || '').slice(0, 60);
-    if (!BASE.includes(ans) && !(def.choices || []).includes(ans)) return json({ saved: false, error: 'bad answer' }, 400);
+    if (isPriceItem(item, def)) {
+      if (typeof a.answer !== 'string' || !PRICE.includes(a.answer)) return json({ saved: false, error: 'bad answer' }, 400);
+      if (a.note != null && typeof a.note !== 'string') return json({ saved: false, error: 'bad note' }, 400);
+      if ((a.note || '').length > PRICE_NOTE_MAX) return json({ saved: false, error: 'note too long' }, 400);
+    } else if (!BASE.includes(ans) && !(def.choices || []).includes(ans)) return json({ saved: false, error: 'bad answer' }, 400);
     const note = String(a.note || '').slice(0, 2000);
     if (ans === 'change' && !note.trim()) return json({ saved: false, error: 'empty change note' }, 400);
     rows.push({ client: page.client, token, item, title: def.title || item, answer: ans, note, time: now });
