@@ -103,14 +103,16 @@ class SarahPage(unittest.TestCase):
 
     def test_proof_wording(self):
         t = text_of(sarah_card(PROOF))
-        for must in ("Dec 17", "real numbers", "case page", "one line that sums it up", "exact page", "change your mind any time",
-                     "a photographer in Tennessee"):
+        for must in ("Dec 17", "short scorecard of your results so far", "real numbers from that scorecard",
+                     "a short page about our work together", "one line that sums it up", "exact page",
+                     "change your mind any time", "a photographer in Tennessee"):
             self.assertIn(must, t)
         self.assertIn("Saying no changes nothing", text_of(self.html.split('id="share14"')[1].split("</section>")[0]))
 
     def test_refer_wording_is_true(self):
         t = text_of(sarah_card(REFER))
-        self.assertIn("Tennessee trade businesses", t)
+        self.assertIn("We're also reaching out to Tennessee trade businesses", t)
+        self.assertIn("If one we end up working with asks", t)
         self.assertIn("team photos", t)
         self.assertIn("trucks", t)
         self.assertIn("public business", t)
@@ -139,7 +141,10 @@ class JamiePage(unittest.TestCase):
         spec = {"token": "f" * 32, "client": self.reg["client"], "client_name": self.reg["client_name"],
                 "week": self.reg["week"], "title": title, **self.page}
         h, r = build(spec)
-        self.assertEqual(h, self.html)
+        # Compare the page data, not the template bytes, so a template change (PR #67) does not break this test.
+        # Whichever of #67/#68 merges second must rebuild stones-river-2026-12-14.html with tools/make_client_page.py.
+        built = json.loads(re.search(r"var PAGE=(.*?);\n", h).group(1))
+        self.assertEqual(built, self.page)
         self.assertEqual(r["items"], self.reg["items"])
 
     def test_proof_card_present_with_choices(self):
@@ -163,7 +168,9 @@ class JamiePage(unittest.TestCase):
     def test_proof_wording_therapy_safe(self):
         it = jamie_item(PROOF)
         t = " ".join([it["title"], it["meta"]] + flat(it["body"]))
-        for must in ("Dec 17", "real numbers", "marketing", "case page", "one line that sums it up", "exact page",
+        for must in ("Dec 17", "short scorecard of your marketing results so far", "real numbers", "marketing",
+                     "a short page about our marketing work together", "one line that sums it up", "exact page",
+                     "The names of any referral partners.",
                      "change your mind any time", "Saying no changes nothing", "a counseling practice in Tennessee",
                      JAMIE_ALLOWED_NEGATION, "therapy results. It's only about marketing"):
             self.assertIn(must, t)
@@ -175,6 +182,33 @@ class JamiePage(unittest.TestCase):
 
     def test_footer_counts_the_new_card(self):
         self.assertIn("one question about sharing", self.page["footer"][0])
+
+
+class CorrectedWording(unittest.TestCase):
+    """Check 2 of PR #68: no false "first results" (Sarah had Friday reports Dec 4 and Dec 11), no clinical-sounding
+    "case page", and no claim that we already work with trade businesses (we have none yet)."""
+
+    def texts(self):
+        _, page = jamie_page()
+        it = jamie_item(PROOF)
+        return {"sarah-proof17": text_of(sarah_card(PROOF)), "sarah-refer1": text_of(sarah_card(REFER)),
+                "jamie-proof17": " ".join([it["title"], it["meta"]] + flat(it["body"])),
+                "sarah-page": text_of(read(SARAH + ".html")), "jamie-page": json.dumps(page, ensure_ascii=False)}
+
+    def test_no_first_results(self):
+        for k, t in self.texts().items():
+            self.assertNotRegex(t, r"(?i)first results", k)
+
+    def test_no_case_page(self):
+        for k, t in self.texts().items():
+            self.assertNotRegex(t, r"(?i)case page", k)
+
+    def test_no_starting_to_work_with(self):
+        for k, t in self.texts().items():
+            self.assertNotRegex(t, r"(?i)starting to work with|trade businesses we work with|when one we work with", k)
+
+    def test_report_never_introduced_word_gone(self):
+        self.assertNotIn("from your report", self.texts()["sarah-proof17"])
 
 
 class AcrossPages(unittest.TestCase):
