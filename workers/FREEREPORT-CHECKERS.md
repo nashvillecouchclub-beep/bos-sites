@@ -46,6 +46,10 @@ Fail the report if any of these is not true:
 - It is not a fake TEST shop sent as real (the review list shows `test`), and the owner's email looks like a real
   business or personal address.
 - Then re-check checker 1's two riskiest facts yourself (rank and review gap) against `sections`.
+- (Dec 13, B6) The line "We can't promise rankings or jobs. Here's exactly what we found and what we'd fix." shows exactly once,
+  word for word, just above section 1. (B7) The order of the first 5 sections follows the trade: heating and air, plumbing,
+  electrical and other demand trades show Google, newest review, booking test first; visual trades (niche slug) show the
+  booking test first; anything else keeps Google, review, ChatGPT and Gemini, booking, category. Only the order differs.
 
 ## Timing (scheduled task, created only when GO LIVE is near)
 - One cloud scheduled task, "Free report checkers", runs every hour from 7 am to 7 pm Central on weekdays, plus once at
