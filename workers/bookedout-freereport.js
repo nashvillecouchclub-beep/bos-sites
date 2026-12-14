@@ -393,6 +393,30 @@ function pickFixes(rec) {
   return out.slice(0, 3);
 }
 
+// B7 (Rickey approved, Dec 13): the top section order depends on the kind of trade. Only the ORDER changes.
+// DEMAND trades (the call comes when something breaks): Google profile and reviews first.
+// VISUAL trades (the customer shops with their eyes): the website check first.
+// Anything else (or not known) keeps the old order. Matched on the form trade and the niche page slug.
+const DEMAND_TRADES = ['heating and air', 'hvac', 'heating', 'cooling', 'plumbing', 'plumber', 'electrical', 'electrician', 'roofing', 'roofer', 'storm',
+  'water damage', 'restoration', 'locksmith', 'towing', 'garage door', 'pest'];
+const VISUAL_TRADES = ['cabinets', 'cabinet', 'windows', 'doors', 'pools', 'pool', 'landscaping', 'remodeling', 'remodel', 'painting', 'painter',
+  'decks', 'deck', 'fencing', 'fence', 'flooring', 'countertops', 'countertop'];
+function tradeKind(rec) {
+  const has = (list, x) => { x = String(x || '').toLowerCase().replace(/[-_&]+/g, ' ').replace(/\s+/g, ' ').trim(); return !!x && list.some((w) => new RegExp('\\b' + w + '\\b').test(x)); };
+  const trade = String((rec && rec.trade) || ''), niche = String((rec && rec.niche) || '');   // demand is checked first, so plumbing-repipe-remodel stays demand
+  if (has(DEMAND_TRADES, trade) || has(DEMAND_TRADES, niche)) return 'demand';
+  if (has(VISUAL_TRADES, trade) || has(VISUAL_TRADES, niche)) return 'visual';
+  return 'unknown';
+}
+// The 5 found sections by key. demand: Google, newest review first; visual: the website (booking) check first.
+const TOP_ORDER = {
+  unknown: ['google', 'reviews', 'ai', 'booking', 'category'],
+  demand: ['google', 'reviews', 'booking', 'ai', 'category'],
+  visual: ['booking', 'google', 'reviews', 'ai', 'category'],
+};
+// B6 (Rickey approved wording, Dec 13). Shown once, just above the first section.
+const HONEST_LINE = "We can't promise rankings or jobs. Here's exactly what we found and what we'd fix.";
+
 const PENDING = '<p class="pending"><b>Pending check.</b> We are finishing this part now. It will be filled in before we send your report.</p>';
 
 // Returns {html, pending:[section names], complete}
@@ -401,6 +425,8 @@ function renderReport(rec) {
   const trade = TRADES[rec.trade] || TRADES['Something else'];
   const pending = [], parts = [];
   let n = 0;
+  const found = {};   // B7: the 5 found sections are built first, then shown in the order for this trade
+  const hold = (key) => (title, body) => { found[key] = [title, body]; };
   const sec = (title, body) => { n++; parts.push(`<section class="rsec"><h2><span class="num">${n}</span>${esc(title)}</h2>${body}</section>`); };
 
   // 1 Google
@@ -430,7 +456,7 @@ function renderReport(rec) {
       }
     }
   }
-  sec('What we found on Google', b1);
+  hold('google')('What we found on Google', b1);
 
   // 2 newest review
   let b2 = '';
@@ -441,7 +467,7 @@ function renderReport(rec) {
       + (rv.owner_reply_on_newest ? '<p><b>Did it get a reply from you?</b> Yes. Nice work. Keep replying to every review.</p>'
         : '<p><b>Did it get a reply from you?</b> Not yet. A short, kind reply within a day shows the next customer that you care.</p>');
   } else { b2 = PENDING; pending.push('2 Newest review'); }
-  sec('Your newest review, and whether it got a reply', b2);
+  hold('reviews')('Your newest review, and whether it got a reply', b2);
 
   // 3 ChatGPT and Gemini
   let b3 = '';
@@ -449,7 +475,7 @@ function renderReport(rec) {
     const line = (name, x) => `<li><b>${name}:</b> ${x.named ? 'you were on the list' : 'you were not on the list'}${x.correct === false ? ', and some of what it said about you was wrong' : ''}.${x.note ? ' ' + t(x.note) : ''}</li>`;
     b3 = (ai.question ? `<p>We asked both: "${t(ai.question)}"</p>` : '') + `<ul class="plainlist">${line('ChatGPT', ai.chatgpt)}${line('Gemini', ai.gemini)}</ul>`;
   } else { b3 = PENDING; pending.push('3 ChatGPT and Gemini test'); }
-  sec('The ChatGPT and Gemini 2-minute test', '<p class="sub">More people now ask ChatGPT or Gemini who to call. We ask both the question your best customer would ask, and check if you come up.</p>' + b3);
+  hold('ai')('The ChatGPT and Gemini 2-minute test', '<p class="sub">More people now ask ChatGPT or Gemini who to call. We ask both the question your best customer would ask, and check if you come up.</p>' + b3);
 
   // 4 booking test
   let b4 = '';
@@ -457,7 +483,7 @@ function renderReport(rec) {
     const fx = (bk.fixes || []).slice(0, 3).map((x) => `<li>${t(x)}</li>`).join('');
     b4 = `<p class="score"><b>${t(Math.max(0, Math.min(10, +bk.score)))}</b> out of 10</p>${fx ? `<p>Three fixes:</p><ol class="plainlist">${fx}</ol>` : ''}`;
   } else { b4 = PENDING; pending.push('4 Booking test'); }
-  sec('Booking test from a phone', '<p class="sub">We open your website on a phone the way a customer would and score how easy it is to ask for a quote. We never send your form.</p>' + b4);
+  hold('booking')('Booking test from a phone', '<p class="sub">We open your website on a phone the way a customer would and score how easy it is to ask for a quote. We never send your form.</p>' + b4);
 
   // 5 main category
   let b5 = '';
@@ -466,7 +492,8 @@ function renderReport(rec) {
       + (ct.match === false ? '<p>These do not match. Google leans on your main category to decide which searches to show you for.</p>' : '<p>These match. Good.</p>')
       + (ct.note ? `<p>${t(ct.note)}</p>` : '');
   } else { b5 = PENDING; pending.push('5 Main category'); }
-  sec('Your Google main category and the big job you want', b5);
+  hold('category')('Your Google main category and the big job you want', b5);
+  for (const k of TOP_ORDER[tradeKind(rec)]) sec(...found[k]);
 
   // 6 budget (only when the owner told us a range)
   const bl = budgetLine(rec.revenue);
@@ -484,6 +511,7 @@ function renderReport(rec) {
     + `<p class="brand">Booked Out Solutions</p><p class="kicker">Free report, ${esc(day)}</p>`
     + `<h1>Your free report for ${t(rec.business_name)}</h1>`
     + `<p class="lead">${t(rec.town)}. Built from your real Google listing and a few quick checks. It is yours to keep.</p>`
+    + `<p class="honest">${HONEST_LINE}</p>`   // fixed text, no user data; raw so it reads verbatim in the source
     + parts.join('')
     + `<footer><p>Questions? Reply to the email this came in, or write to <a href="mailto:hello@getbookedoutsolutions.com">hello@getbookedoutsolutions.com</a>.</p><p>Booked Out Solutions, Smyrna, Tennessee</p></footer>`
     + '</main></body></html>';
@@ -906,7 +934,7 @@ export default {
   },
   // for workers/test-freereport.mjs (plain node, no network)
   _t: { validate, businessClock, federalHolidays, isBusinessDay, local, fromLocal, chicagoText, isLive, deliverToOwner,
-    sendAlert, isTestRequest, plain, ownerEmail, mime, sendMail, sendBlock, check, review, trySend, sha, budgetLine, renderReport, submit, build, tick, TRADES, REVENUE,
+    sendAlert, isTestRequest, plain, ownerEmail, mime, sendMail, sendBlock, check, review, trySend, sha, budgetLine, renderReport, tradeKind, TOP_ORDER, HONEST_LINE, submit, build, tick, TRADES, REVENUE,
     fuTick, followup, startFollowups, fuHelpers, gmailThread, allowed, pickFixes },
 };
 

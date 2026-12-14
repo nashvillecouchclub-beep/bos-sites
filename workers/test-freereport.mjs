@@ -275,6 +275,59 @@ await test('No long dashes or emojis in any rendered visitor text (even from rev
   }
   assert.doesNotMatch(T.renderReport(base).html.match(/<h1>.*?<\/h1>/)[0], /\bAI\b/);
 });
+// ---------- B7 order by trade kind, B6 honest line (Dec 13) ----------
+const FULL = { google: { ...FIX.google, keyword: 'hvac Smyrna' }, reviews: FIX.reviews,
+  ai: { question: 'Who is the best hvac company in Smyrna?', chatgpt: { named: false }, gemini: { named: true } },
+  booking: { score: 6, fixes: ['Put the phone number at the top.'] }, category: { main_category: 'HVAC contractor', match: true } };
+const H2 = { google: 'What we found on Google', reviews: 'Your newest review, and whether it got a reply', ai: 'The ChatGPT and Gemini 2-minute test',
+  booking: 'Booking test from a phone', category: 'Your Google main category and the big job you want' };
+const heads = (html) => [...html.matchAll(/<h2><span class="num">(\d+)<\/span>(.*?)<\/h2>/g)].map((m) => [+m[1], m[2].replace(/&#39;/g, "'")]);
+const OLD = ['google', 'reviews', 'ai', 'booking', 'category'].map((k) => H2[k]);
+await test('B7: tradeKind sorts demand, visual and unknown trades', () => {
+  for (const tr of ['Heating and air', 'Plumbing', 'Electrical']) assert.equal(T.tradeKind({ trade: tr }), 'demand', tr);
+  for (const ni of ['hvac-ductless', 'plumbing-water-heaters', 'electrical-generators', 'roofing-storm', 'water-damage', 'garage-door-repair', 'pest-control', 'locksmith-auto', 'towing-heavy'])
+    assert.equal(T.tradeKind({ trade: 'Something else', niche: ni }), 'demand', ni);
+  for (const ni of ['cabinets-kitchen', 'windows-doors', 'pools-install', 'landscaping-design', 'remodeling-kitchen', 'painting-exterior', 'decks-fencing', 'flooring-hardwood', 'countertops-quartz'])
+    assert.equal(T.tradeKind({ trade: 'Something else', niche: ni }), 'visual', ni);
+  assert.equal(T.tradeKind({ trade: 'Something else' }), 'unknown');
+  assert.equal(T.tradeKind({ trade: 'Something else', niche: 'mystery-trade' }), 'unknown');
+  assert.equal(T.tradeKind({}), 'unknown');
+  assert.equal(T.tradeKind({ trade: 'Something else', niche: 'carpet-cleaning' }), 'unknown', 'no partial-word match (carpet is not a listed trade)');
+});
+await test('B7: demand trade shows Google, newest review and the booking test first', () => {
+  const r = T.renderReport({ ...base, trade: 'Plumbing', sections: FULL });
+  const h = heads(r.html);
+  assert.deepEqual(h.slice(0, 5).map((x) => x[1]), ['google', 'reviews', 'booking', 'ai', 'category'].map((k) => H2[k]));
+  assert.deepEqual(h.map((x) => x[0]), h.map((_, i) => i + 1), 'numbers run 1, 2, 3 in the shown order');
+  assert.equal(r.complete, true);
+});
+await test('B7: visual trade shows the website (booking) check first', () => {
+  const r = T.renderReport({ ...base, trade: 'Something else', niche: 'cabinets-kitchen', sections: FULL });
+  assert.deepEqual(heads(r.html).slice(0, 5).map((x) => x[1]), ['booking', 'google', 'reviews', 'ai', 'category'].map((k) => H2[k]));
+});
+await test('B7: unknown trade keeps the old order; pending list and content are unchanged by the order', () => {
+  const r = T.renderReport({ ...base, trade: 'Something else', sections: FULL });
+  assert.deepEqual(heads(r.html).slice(0, 5).map((x) => x[1]), OLD);
+  const strip = (html) => html.match(/<section class="rsec">[\s\S]*?<\/section>/g).map((x) => x.replace(/<span class="num">\d+<\/span>/, '')).sort();
+  const a = T.renderReport({ ...base, trade: 'Something else', sections: FULL }).html, b = T.renderReport({ ...base, trade: 'Something else', niche: 'pools-install', sections: FULL }).html;
+  assert.deepEqual(strip(a), strip(b), 'same sections, same words, only the order and numbers differ');
+  const p = T.renderReport({ ...base, trade: 'Something else', niche: 'pools-install' });
+  assert.deepEqual(p.pending, ['1 Google', '2 Newest review', '3 ChatGPT and Gemini test', '4 Booking test', '5 Main category']);
+  const tail = (html) => heads(html).slice(5).map((x) => x[1]);
+  assert.deepEqual(tail(a), tail(b), 'budget, fixes and next step stay at the bottom');
+});
+await test('B6: the honest line shows exactly once, word for word, above the first section', () => {
+  const line = "We can't promise rankings or jobs. Here's exactly what we found and what we'd fix.";
+  assert.equal(T.HONEST_LINE, line);
+  for (const v of [base, { ...base, sections: FULL }, { ...base, trade: 'Plumbing', sections: FULL }, { ...base, trade: 'Something else', niche: 'decks-fencing', sections: FULL },
+    { ...base, sections: { google: { has_google_profile: false } } }]) {
+    const html = T.renderReport(v).html;
+    assert.equal(html.split(line).length - 1, 1, 'exactly once');
+    assert.ok(html.indexOf(line) < html.indexOf('<section class="rsec">'), 'above the first section');
+    assert.ok(html.indexOf(line) > html.indexOf('class="lead"'), 'after the header line');
+    assert.doesNotMatch(visible(html), DASH);
+  }
+});
 await test('Report page served with noindex, no-store and no-referrer', async () => {
   const env = { KV: kv() };
   const f = fakeFetch(FIX);
