@@ -1056,7 +1056,7 @@ function budgetLine(revenue) {
   if (!lo) x = `up to about ${money(hi * 0.08 / 12)} a month`;
   else if (!hi) x = `about ${money(lo * 0.06 / 12)} a month or more`;
   else x = `about ${money(lo * 0.06 / 12)} to ${money(hi * 0.08 / 12)} a month`;
-  return `Shops your size spend 6 to 8% of revenue to grow; for you that's ${x}. Core is $497.`;
+  return `Shops your size spend 6 to 8% of revenue to grow; for you that's ${x}. Core is $497 every 30 days, or $2,485 paid ahead for 6 months.`;
 }
 
 function pickFixes(rec) {
