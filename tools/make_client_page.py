@@ -9,6 +9,7 @@ does this through the Cloudflare dashboard API in the mini's Chrome). Specs and 
 Spec: {token, client, client_name, week, title, kick, heading, signoff, footer:[..], done_intro, done:[..],
        sections:[{key, title, desc, batch?, items:[{id, meta, title, body:[..], sign?, serp?, choice?, kind?, guide?, input?, sha?}]}]}
 Rules: max 15 items a page. Instruction cards use kind "todo" (Done / I need help).
+The day-30 "Is this priced right?" card uses kind "price" (id price30); build it with tools/price_card.py.
 Every page gets an "Ask a question" button on each card and a "Have a question about anything?" box at the bottom
 (Rickey Nov 15 12:20 pm). Questions save apart from answers (worker q:<token>) and never count as answering a card.
 """
@@ -27,13 +28,19 @@ def build(spec):
     assert len(ids) == len(set(ids)), "duplicate item ids"
     for i in ids:
         assert re.fullmatch(r"[a-z0-9][a-z0-9-]{0,60}", i), "bad id " + i
+    for it in items:
+        if it.get("kind") == "price" or it["id"] == "price30":
+            # B13: the day-30 price card. Build it with tools/price_card.py; the worker only takes these three answers.
+            assert it.get("kind") == "price" and it.get("choice") == ["Too high", "Fair", "Too low"], \
+                "price card: kind 'price' and choice Too high / Fair / Too low (use tools/price_card.py)"
     page = {k: spec.get(k) for k in ("kick", "heading", "signoff", "footer", "done_intro", "done", "sections")}
     tpl = open(os.path.join(HERE, "client_page_template.html"), encoding="utf-8").read()
     data = json.dumps(page, ensure_ascii=False).replace("</", "<\\/")
     html = tpl.replace("/*__PAGE__*/null", data).replace("__TITLE__", spec.get("title", "A few things to OK"))
     reg = {"client": spec["client"], "client_name": spec["client_name"], "week": spec.get("week", ""),
            "items": {it["id"]: {**({"title": it["title"], "choices": it["choice"]} if it.get("choice") else {"title": it["title"]}),
-                                  **({"sha": it["sha"]} if it.get("sha") else {})}
+                                  **({"sha": it["sha"]} if it.get("sha") else {}),
+                                  **({"kind": "price", "max_note": it.get("max_note", 300)} if it.get("kind") == "price" else {})}
                      for it in items}}
     return html, reg
 
