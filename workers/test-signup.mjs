@@ -234,28 +234,28 @@ await test('engine status push closes the link; a fresh token (set_email) replac
 });
 
 // ------------------------------------------------------------------ pay-ahead
-await test('pay-ahead: all 24 engine combos (pickpage.payahead_for) pass payaheadOk', async () => {
+await test('pay-ahead: all 24 engine combos (pickpage.payahead_for) pass payaheadOk; only the 6 Core combos are offered (only Core has a link)', async () => {
   assert.equal(Object.keys(FIX).length, 24);
   for (const [k, pa] of Object.entries(FIX)) assert.equal(W.payaheadOk(pa), true, k);
+  for (const [k, pa] of Object.entries(FIX)) assert.equal(W.payaheadOffered(pa), k.endsWith('|core'), k);
 });
 
 await test('pay-ahead fixtures carry the engine line word for word (two checked against the engine output)', async () => {
-  assert.equal(FIX['waves_1_3|first_25|core'].line, "Or pay ahead: your first 30 days still cost nothing, then one charge of $4,947 covers your next 6 months (paid every 30 days, those same 6 months would be $5,482: $497 for your second 30 days, then $997 every 30 days; you save $535). It never repeats by itself: before the 6 months end we email you to choose pay ahead again, every 30 days at $997, or stop. If you don't answer, it goes to every 30 days at $997, with a reminder 7 days before the first charge.");
-  assert.equal(FIX['wave_4|first_shop|core'].line, "Or pay ahead: your first 60 days still cost nothing, then one charge of $2,447 covers your next 6 months (pay for 5, get 6; 6 months at $497 every 30 days would be $2,982; you save $535). It never repeats by itself: before the 6 months end we email you to choose pay ahead again, every 30 days at $497, or stop. If you don't answer, it goes to every 30 days at $497, with a reminder 7 days before the first charge.");
+  assert.equal(FIX['waves_1_3|first_25|core'].line, "Or pay ahead: one charge of $2,485, taken today at checkout, covers your first 6 paid months, which start after your 30 free days; pay for 5, get 6, you save $497 (6 months at $497 every 30 days would be $2,982). It never repeats by itself: before the 6 paid months end we email you to choose pay ahead again, every 30 days at $497, or stop. If you don't answer, it goes to every 30 days at $497, with a reminder 7 days before the first charge. Cancel before your 30 free days end and you get the full $2,485 back.");
+  assert.equal(FIX['wave_4|first_shop|core'].line, "Or pay ahead: one charge of $2,485, taken today at checkout, covers your first 6 paid months, which start after your 60 free days; pay for 5, get 6, you save $497 (6 months at $497 every 30 days would be $2,982). It never repeats by itself: before the 6 paid months end we email you to choose pay ahead again, every 30 days at $497, or stop. If you don't answer, it goes to every 30 days at $497, with a reminder 7 days before the first charge. Cancel before your 60 free days end and you get the full $2,485 back.");
 });
 
 await test('pay-ahead fails closed on any doubt (tampered prices, flat 6x, false "pay for 5", missing data)', async () => {
   const base = FIX['waves_1_3|first_25|core'];
   const bad = [
     null, undefined, {}, { ...base, plan: 'payahead12' }, { ...base, months: 5 },
-    { ...base, price: 5982, saves: -500 },                                // no saving
+    { ...base, price: 2982, saves: 0 },                                   // no saving
     { ...base, month_prices: [997, 997, 997, 997, 997, 997] },            // six_month_cost no longer matches
-    { ...base, saves: 1035 },                                              // the old wrong saving for first-25 Core
-    { ...base, pay_for_5: true },                                          // "pay for 5" is not true for him
-    { ...base, line: base.line.replace('(paid every', '(pay for 5, get 6; paid every') },
-    { ...base, line: base.line.replace('$4,947', '$4,000') },
-    { ...base, free_days: 45 }, { ...base, monthly: 0 }, { ...base, price: '4947' },
-    { ...base, month_prices: [497, 997, 997, 997, 997] }, { ...base, six_monthly: 5982 },
+    { ...base, saves: 535 },                                               // an old wrong saving
+    { ...base, pay_for_5: false },                                         // the line says "pay for 5", the flag does not
+    { ...base, line: base.line.replaceAll('$2,485', '$2,000') },
+    { ...base, free_days: 45 }, { ...base, monthly: 0 }, { ...base, price: '2485' },
+    { ...base, month_prices: [497, 497, 497, 497, 497] }, { ...base, six_monthly: 5982 },
   ];
   for (const [i, pa] of bad.entries()) assert.equal(W.payaheadOk(pa), false, 'case ' + i);
 });
@@ -267,13 +267,19 @@ await test('pay-ahead on the page: his own price, monthly checked by default, te
   const t = await (await get(env, '/intake/' + TOKEN)).text();
   assert.match(t, /How do you want to pay\?/);
   assert.match(t, /value="monthly" checked/); assert.doesNotMatch(t, /value="payahead6" checked/);
-  assert.match(t, /one charge of \$4,947 covers your next 6 months/); assert.match(t, /you save \$535/);
-  assert.doesNotMatch(t, /pay for 5/i, 'not true for a first-25 Core client');
-  assert.match(t, /charged once, \$4,947, for your next 6 months\. That charge never repeats by itself; another 6 months only happens if you reply 1 to choose it\./);
-  assert.match(t, /Nothing is charged today/);
+  assert.match(t, /\$2,485 covers your first 6 paid months, which start after your 30 free days \(pay for 5, get 6; you save \$497 next to paying every 30 days\)\./);
+  assert.match(t, /If you pick 6 months ahead, we email you the secure Square pay-ahead link, and the one \$2,485 charge is taken when you pay it\. Until you pay it, you stay on every 30 days, as you signed up\./);
+  assert.match(t, /Nothing is charged on this page, whichever you pick\./);
+  assert.doesNotMatch(t, /taken today|at checkout|card on file is charged/, 'the intake page never charges');
   const e2 = mk();
   assert.deepEqual(await (await open(e2, { payahead: { ...pa, saves: 1035 } })).json(), { ok: true, payahead_shown: false, payahead_refused: true });
   assert.doesNotMatch(await (await get(e2, '/intake/' + TOKEN)).text(), /How do you want to pay/);
+  for (const k of ['waves_1_3|first_25|ads', 'waves_1_3|full|metro_lock', 'wave_4|first_shop|complete']) {   // no pay-ahead link: hidden
+    const e3 = mk();
+    assert.deepEqual(await (await open(e3, { payahead: FIX[k] })).json(), { ok: true, payahead_shown: false, payahead_refused: true }, k);
+    assert.doesNotMatch(await (await get(e3, '/intake/' + TOKEN)).text(), /How do you want to pay|payahead6/, k);
+    assert.match(await (await post(e3, TOKEN, { ...GOOD, csrf: CSRF, plan: 'payahead6' })).text(), /not offered for your plan/, k);
+  }
 });
 
 await test('pay-ahead submit: recorded with his numbers; refused when not offered', async () => {
@@ -282,7 +288,7 @@ await test('pay-ahead submit: recorded with his numbers; refused when not offere
   assert.equal(r.status, 200);
   const f = (await (await get(env, '/api/signup/intakes?k=' + KEY)).json()).intakes[0];
   assert.equal(f.plan, 'payahead6');
-  assert.deepEqual(f.payahead, { price: 2447, monthly: 497, six_month_cost: 2982, saves: 535, free_days: 60 });
+  assert.deepEqual(f.payahead, { price: 2485, monthly: 497, six_month_cost: 2982, saves: 497, free_days: 60 });
   const e2 = mk(); await open(e2);                                   // no pay-ahead known
   const r2 = await post(e2, TOKEN, { ...GOOD, csrf: CSRF, plan: 'payahead6' });
   assert.equal(r2.status, 400); assert.match(await r2.text(), /not offered for your plan/);

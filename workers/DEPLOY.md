@@ -218,6 +218,8 @@ How the engine uses it (all need `k` = SIGNUP_KEY):
   `POST /api/signup/intake-ack {k, subscription_id}` once filed.
 - ENGINE TODO (not in this repo): `signups.accept_intake` looks a record up by the RAW token, which this worker never keeps.
   The engine needs a small reader that accepts by `token_sha` (same checks: csrf, status awaiting_intake, validate_intake),
-  and a pay-ahead choice made here must go through `agree_and_pay(plan="payahead6")` rules (card on file, $0 now).
+  and a pay-ahead choice made here must go through `agree_and_pay(plan="payahead6", via="intake")` rules: nothing is charged on the
+  intake page; Core only (the only pay-ahead link, cDMFuH4v): we email the link and the one charge is taken when he pays it; until
+  then Square keeps the every-30-days plan (a live chat swaps it at GO LIVE).
 - Tests: `node workers/test-signup.mjs` (no network; signature vector made by the engine's own `verify_webhook`; all 24
-  pay-ahead combos from `pickpage.payahead_for`, in `workers/signup-payahead-fixtures.json`) and `node workers/test-pages-frontdoor.mjs`.
+  pay-ahead combos from `pickpage.payahead_for`, in `workers/signup-payahead-fixtures.json`, regenerated Dec 14 from engine r3d) and `node workers/test-pages-frontdoor.mjs`.

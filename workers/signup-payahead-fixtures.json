@@ -1,25 +1,25 @@
 {
- "_note": "pickpage.payahead_for() output for all 24 wave x position x package combos, read from the engine Dec 7 2026 (pickpage md5 56a6ddc2). Public prices only.",
+ "_note": "pickpage.payahead_for() output for all 24 wave x position x package combos, read from the engine Dec 14 2026 (r3d, pickpage md5 8ca291a8). Public prices only. Only Core has a pay-ahead link, so the intake page offers only the 6 Core combos.",
  "combos": {
   "waves_1_3|first_25|core": {
    "plan": "payahead6",
-   "price": 4947,
+   "price": 2485,
    "months": 6,
-   "monthly": 997,
+   "monthly": 497,
    "month_prices": [
     497,
-    997,
-    997,
-    997,
-    997,
-    997
+    497,
+    497,
+    497,
+    497,
+    497
    ],
-   "six_monthly": 5482,
-   "six_month_cost": 5482,
-   "saves": 535,
-   "pay_for_5": false,
+   "six_monthly": 2982,
+   "six_month_cost": 2982,
+   "saves": 497,
+   "pay_for_5": true,
    "free_days": 30,
-   "line": "Or pay ahead: your first 30 days still cost nothing, then one charge of $4,947 covers your next 6 months (paid every 30 days, those same 6 months would be $5,482: $497 for your second 30 days, then $997 every 30 days; you save $535). It never repeats by itself: before the 6 months end we email you to choose pay ahead again, every 30 days at $997, or stop. If you don't answer, it goes to every 30 days at $997, with a reminder 7 days before the first charge."
+   "line": "Or pay ahead: one charge of $2,485, taken today at checkout, covers your first 6 paid months, which start after your 30 free days; pay for 5, get 6, you save $497 (6 months at $497 every 30 days would be $2,982). It never repeats by itself: before the 6 paid months end we email you to choose pay ahead again, every 30 days at $497, or stop. If you don't answer, it goes to every 30 days at $497, with a reminder 7 days before the first charge. Cancel before your 30 free days end and you get the full $2,485 back."
   },
   "waves_1_3|first_25|ads": {
    "plan": "payahead6",
@@ -39,7 +39,7 @@
    "saves": 2035,
    "pay_for_5": true,
    "free_days": 30,
-   "line": "Or pay ahead: your first 30 days still cost nothing, then one charge of $9,947 covers your next 6 months (pay for 5, get 6; 6 months at $1,997 every 30 days would be $11,982; you save $2,035). It never repeats by itself: before the 6 months end we email you to choose pay ahead again, every 30 days at $1,997, or stop. If you don't answer, it goes to every 30 days at $1,997, with a reminder 7 days before the first charge."
+   "line": "Or pay ahead: one charge of $9,947, taken today at checkout, covers your first 6 paid months, which start after your 30 free days; pay for 5, get 6, you save $2,035 (6 months at $1,997 every 30 days would be $11,982). It never repeats by itself: before the 6 paid months end we email you to choose pay ahead again, every 30 days at $1,997, or stop. If you don't answer, it goes to every 30 days at $1,997, with a reminder 7 days before the first charge. Cancel before your 30 free days end and you get the full $9,947 back."
   },
   "waves_1_3|first_25|metro_lock": {
    "plan": "payahead6",
@@ -59,7 +59,7 @@
    "saves": 2535,
    "pay_for_5": true,
    "free_days": 30,
-   "line": "Or pay ahead: your first 30 days still cost nothing, then one charge of $12,447 covers your next 6 months (pay for 5, get 6; 6 months at $2,497 every 30 days would be $14,982; you save $2,535). It never repeats by itself: before the 6 months end we email you to choose pay ahead again, every 30 days at $2,497, or stop. If you don't answer, it goes to every 30 days at $2,497, with a reminder 7 days before the first charge."
+   "line": "Or pay ahead: one charge of $12,447, taken today at checkout, covers your first 6 paid months, which start after your 30 free days; pay for 5, get 6, you save $2,535 (6 months at $2,497 every 30 days would be $14,982). It never repeats by itself: before the 6 paid months end we email you to choose pay ahead again, every 30 days at $2,497, or stop. If you don't answer, it goes to every 30 days at $2,497, with a reminder 7 days before the first charge. Cancel before your 30 free days end and you get the full $12,447 back."
   },
   "waves_1_3|first_25|complete": {
    "plan": "payahead6",
@@ -79,27 +79,27 @@
    "saves": 3835,
    "pay_for_5": true,
    "free_days": 30,
-   "line": "Or pay ahead: your first 30 days still cost nothing, then one charge of $18,947 covers your next 6 months (pay for 5, get 6; 6 months at $3,797 every 30 days would be $22,782; you save $3,835). It never repeats by itself: before the 6 months end we email you to choose pay ahead again, every 30 days at $3,797, or stop. If you don't answer, it goes to every 30 days at $3,797, with a reminder 7 days before the first charge."
+   "line": "Or pay ahead: one charge of $18,947, taken today at checkout, covers your first 6 paid months, which start after your 30 free days; pay for 5, get 6, you save $3,835 (6 months at $3,797 every 30 days would be $22,782). It never repeats by itself: before the 6 paid months end we email you to choose pay ahead again, every 30 days at $3,797, or stop. If you don't answer, it goes to every 30 days at $3,797, with a reminder 7 days before the first charge. Cancel before your 30 free days end and you get the full $18,947 back."
   },
   "waves_1_3|first_shop|core": {
    "plan": "payahead6",
-   "price": 4947,
+   "price": 2485,
    "months": 6,
-   "monthly": 997,
+   "monthly": 497,
    "month_prices": [
-    997,
-    997,
-    997,
-    997,
-    997,
-    997
+    497,
+    497,
+    497,
+    497,
+    497,
+    497
    ],
-   "six_monthly": 5982,
-   "six_month_cost": 5982,
-   "saves": 1035,
+   "six_monthly": 2982,
+   "six_month_cost": 2982,
+   "saves": 497,
    "pay_for_5": true,
    "free_days": 60,
-   "line": "Or pay ahead: your first 60 days still cost nothing, then one charge of $4,947 covers your next 6 months (pay for 5, get 6; 6 months at $997 every 30 days would be $5,982; you save $1,035). It never repeats by itself: before the 6 months end we email you to choose pay ahead again, every 30 days at $997, or stop. If you don't answer, it goes to every 30 days at $997, with a reminder 7 days before the first charge."
+   "line": "Or pay ahead: one charge of $2,485, taken today at checkout, covers your first 6 paid months, which start after your 60 free days; pay for 5, get 6, you save $497 (6 months at $497 every 30 days would be $2,982). It never repeats by itself: before the 6 paid months end we email you to choose pay ahead again, every 30 days at $497, or stop. If you don't answer, it goes to every 30 days at $497, with a reminder 7 days before the first charge. Cancel before your 60 free days end and you get the full $2,485 back."
   },
   "waves_1_3|first_shop|ads": {
    "plan": "payahead6",
@@ -119,7 +119,7 @@
    "saves": 2035,
    "pay_for_5": true,
    "free_days": 60,
-   "line": "Or pay ahead: your first 60 days still cost nothing, then one charge of $9,947 covers your next 6 months (pay for 5, get 6; 6 months at $1,997 every 30 days would be $11,982; you save $2,035). It never repeats by itself: before the 6 months end we email you to choose pay ahead again, every 30 days at $1,997, or stop. If you don't answer, it goes to every 30 days at $1,997, with a reminder 7 days before the first charge."
+   "line": "Or pay ahead: one charge of $9,947, taken today at checkout, covers your first 6 paid months, which start after your 60 free days; pay for 5, get 6, you save $2,035 (6 months at $1,997 every 30 days would be $11,982). It never repeats by itself: before the 6 paid months end we email you to choose pay ahead again, every 30 days at $1,997, or stop. If you don't answer, it goes to every 30 days at $1,997, with a reminder 7 days before the first charge. Cancel before your 60 free days end and you get the full $9,947 back."
   },
   "waves_1_3|first_shop|metro_lock": {
    "plan": "payahead6",
@@ -139,7 +139,7 @@
    "saves": 2535,
    "pay_for_5": true,
    "free_days": 60,
-   "line": "Or pay ahead: your first 60 days still cost nothing, then one charge of $12,447 covers your next 6 months (pay for 5, get 6; 6 months at $2,497 every 30 days would be $14,982; you save $2,535). It never repeats by itself: before the 6 months end we email you to choose pay ahead again, every 30 days at $2,497, or stop. If you don't answer, it goes to every 30 days at $2,497, with a reminder 7 days before the first charge."
+   "line": "Or pay ahead: one charge of $12,447, taken today at checkout, covers your first 6 paid months, which start after your 60 free days; pay for 5, get 6, you save $2,535 (6 months at $2,497 every 30 days would be $14,982). It never repeats by itself: before the 6 paid months end we email you to choose pay ahead again, every 30 days at $2,497, or stop. If you don't answer, it goes to every 30 days at $2,497, with a reminder 7 days before the first charge. Cancel before your 60 free days end and you get the full $12,447 back."
   },
   "waves_1_3|first_shop|complete": {
    "plan": "payahead6",
@@ -159,27 +159,27 @@
    "saves": 3835,
    "pay_for_5": true,
    "free_days": 60,
-   "line": "Or pay ahead: your first 60 days still cost nothing, then one charge of $18,947 covers your next 6 months (pay for 5, get 6; 6 months at $3,797 every 30 days would be $22,782; you save $3,835). It never repeats by itself: before the 6 months end we email you to choose pay ahead again, every 30 days at $3,797, or stop. If you don't answer, it goes to every 30 days at $3,797, with a reminder 7 days before the first charge."
+   "line": "Or pay ahead: one charge of $18,947, taken today at checkout, covers your first 6 paid months, which start after your 60 free days; pay for 5, get 6, you save $3,835 (6 months at $3,797 every 30 days would be $22,782). It never repeats by itself: before the 6 paid months end we email you to choose pay ahead again, every 30 days at $3,797, or stop. If you don't answer, it goes to every 30 days at $3,797, with a reminder 7 days before the first charge. Cancel before your 60 free days end and you get the full $18,947 back."
   },
   "waves_1_3|full|core": {
    "plan": "payahead6",
-   "price": 4947,
+   "price": 2485,
    "months": 6,
-   "monthly": 997,
+   "monthly": 497,
    "month_prices": [
     497,
-    997,
-    997,
-    997,
-    997,
-    997
+    497,
+    497,
+    497,
+    497,
+    497
    ],
-   "six_monthly": 5482,
-   "six_month_cost": 5482,
-   "saves": 535,
-   "pay_for_5": false,
+   "six_monthly": 2982,
+   "six_month_cost": 2982,
+   "saves": 497,
+   "pay_for_5": true,
    "free_days": 30,
-   "line": "Or pay ahead: your first 30 days still cost nothing, then one charge of $4,947 covers your next 6 months (paid every 30 days, those same 6 months would be $5,482: $497 for your second 30 days, then $997 every 30 days; you save $535). It never repeats by itself: before the 6 months end we email you to choose pay ahead again, every 30 days at $997, or stop. If you don't answer, it goes to every 30 days at $997, with a reminder 7 days before the first charge."
+   "line": "Or pay ahead: one charge of $2,485, taken today at checkout, covers your first 6 paid months, which start after your 30 free days; pay for 5, get 6, you save $497 (6 months at $497 every 30 days would be $2,982). It never repeats by itself: before the 6 paid months end we email you to choose pay ahead again, every 30 days at $497, or stop. If you don't answer, it goes to every 30 days at $497, with a reminder 7 days before the first charge. Cancel before your 30 free days end and you get the full $2,485 back."
   },
   "waves_1_3|full|ads": {
    "plan": "payahead6",
@@ -199,7 +199,7 @@
    "saves": 2035,
    "pay_for_5": true,
    "free_days": 30,
-   "line": "Or pay ahead: your first 30 days still cost nothing, then one charge of $9,947 covers your next 6 months (pay for 5, get 6; 6 months at $1,997 every 30 days would be $11,982; you save $2,035). It never repeats by itself: before the 6 months end we email you to choose pay ahead again, every 30 days at $1,997, or stop. If you don't answer, it goes to every 30 days at $1,997, with a reminder 7 days before the first charge."
+   "line": "Or pay ahead: one charge of $9,947, taken today at checkout, covers your first 6 paid months, which start after your 30 free days; pay for 5, get 6, you save $2,035 (6 months at $1,997 every 30 days would be $11,982). It never repeats by itself: before the 6 paid months end we email you to choose pay ahead again, every 30 days at $1,997, or stop. If you don't answer, it goes to every 30 days at $1,997, with a reminder 7 days before the first charge. Cancel before your 30 free days end and you get the full $9,947 back."
   },
   "waves_1_3|full|metro_lock": {
    "plan": "payahead6",
@@ -219,7 +219,7 @@
    "saves": 2535,
    "pay_for_5": true,
    "free_days": 30,
-   "line": "Or pay ahead: your first 30 days still cost nothing, then one charge of $12,447 covers your next 6 months (pay for 5, get 6; 6 months at $2,497 every 30 days would be $14,982; you save $2,535). It never repeats by itself: before the 6 months end we email you to choose pay ahead again, every 30 days at $2,497, or stop. If you don't answer, it goes to every 30 days at $2,497, with a reminder 7 days before the first charge."
+   "line": "Or pay ahead: one charge of $12,447, taken today at checkout, covers your first 6 paid months, which start after your 30 free days; pay for 5, get 6, you save $2,535 (6 months at $2,497 every 30 days would be $14,982). It never repeats by itself: before the 6 paid months end we email you to choose pay ahead again, every 30 days at $2,497, or stop. If you don't answer, it goes to every 30 days at $2,497, with a reminder 7 days before the first charge. Cancel before your 30 free days end and you get the full $12,447 back."
   },
   "waves_1_3|full|complete": {
    "plan": "payahead6",
@@ -239,27 +239,27 @@
    "saves": 3835,
    "pay_for_5": true,
    "free_days": 30,
-   "line": "Or pay ahead: your first 30 days still cost nothing, then one charge of $18,947 covers your next 6 months (pay for 5, get 6; 6 months at $3,797 every 30 days would be $22,782; you save $3,835). It never repeats by itself: before the 6 months end we email you to choose pay ahead again, every 30 days at $3,797, or stop. If you don't answer, it goes to every 30 days at $3,797, with a reminder 7 days before the first charge."
+   "line": "Or pay ahead: one charge of $18,947, taken today at checkout, covers your first 6 paid months, which start after your 30 free days; pay for 5, get 6, you save $3,835 (6 months at $3,797 every 30 days would be $22,782). It never repeats by itself: before the 6 paid months end we email you to choose pay ahead again, every 30 days at $3,797, or stop. If you don't answer, it goes to every 30 days at $3,797, with a reminder 7 days before the first charge. Cancel before your 30 free days end and you get the full $18,947 back."
   },
   "wave_4|first_25|core": {
    "plan": "payahead6",
-   "price": 2447,
+   "price": 2485,
    "months": 6,
    "monthly": 497,
    "month_prices": [
-    247,
+    497,
     497,
     497,
     497,
     497,
     497
    ],
-   "six_monthly": 2732,
-   "six_month_cost": 2732,
-   "saves": 285,
-   "pay_for_5": false,
+   "six_monthly": 2982,
+   "six_month_cost": 2982,
+   "saves": 497,
+   "pay_for_5": true,
    "free_days": 30,
-   "line": "Or pay ahead: your first 30 days still cost nothing, then one charge of $2,447 covers your next 6 months (paid every 30 days, those same 6 months would be $2,732: $247 for your second 30 days, then $497 every 30 days; you save $285). It never repeats by itself: before the 6 months end we email you to choose pay ahead again, every 30 days at $497, or stop. If you don't answer, it goes to every 30 days at $497, with a reminder 7 days before the first charge."
+   "line": "Or pay ahead: one charge of $2,485, taken today at checkout, covers your first 6 paid months, which start after your 30 free days; pay for 5, get 6, you save $497 (6 months at $497 every 30 days would be $2,982). It never repeats by itself: before the 6 paid months end we email you to choose pay ahead again, every 30 days at $497, or stop. If you don't answer, it goes to every 30 days at $497, with a reminder 7 days before the first charge. Cancel before your 30 free days end and you get the full $2,485 back."
   },
   "wave_4|first_25|ads": {
    "plan": "payahead6",
@@ -279,7 +279,7 @@
    "saves": 1035,
    "pay_for_5": true,
    "free_days": 30,
-   "line": "Or pay ahead: your first 30 days still cost nothing, then one charge of $4,947 covers your next 6 months (pay for 5, get 6; 6 months at $997 every 30 days would be $5,982; you save $1,035). It never repeats by itself: before the 6 months end we email you to choose pay ahead again, every 30 days at $997, or stop. If you don't answer, it goes to every 30 days at $997, with a reminder 7 days before the first charge."
+   "line": "Or pay ahead: one charge of $4,947, taken today at checkout, covers your first 6 paid months, which start after your 30 free days; pay for 5, get 6, you save $1,035 (6 months at $997 every 30 days would be $5,982). It never repeats by itself: before the 6 paid months end we email you to choose pay ahead again, every 30 days at $997, or stop. If you don't answer, it goes to every 30 days at $997, with a reminder 7 days before the first charge. Cancel before your 30 free days end and you get the full $4,947 back."
   },
   "wave_4|first_25|metro_lock": {
    "plan": "payahead6",
@@ -299,7 +299,7 @@
    "saves": 2535,
    "pay_for_5": true,
    "free_days": 30,
-   "line": "Or pay ahead: your first 30 days still cost nothing, then one charge of $12,447 covers your next 6 months (pay for 5, get 6; 6 months at $2,497 every 30 days would be $14,982; you save $2,535). It never repeats by itself: before the 6 months end we email you to choose pay ahead again, every 30 days at $2,497, or stop. If you don't answer, it goes to every 30 days at $2,497, with a reminder 7 days before the first charge."
+   "line": "Or pay ahead: one charge of $12,447, taken today at checkout, covers your first 6 paid months, which start after your 30 free days; pay for 5, get 6, you save $2,535 (6 months at $2,497 every 30 days would be $14,982). It never repeats by itself: before the 6 paid months end we email you to choose pay ahead again, every 30 days at $2,497, or stop. If you don't answer, it goes to every 30 days at $2,497, with a reminder 7 days before the first charge. Cancel before your 30 free days end and you get the full $12,447 back."
   },
   "wave_4|first_25|complete": {
    "plan": "payahead6",
@@ -319,11 +319,11 @@
    "saves": 3035,
    "pay_for_5": true,
    "free_days": 30,
-   "line": "Or pay ahead: your first 30 days still cost nothing, then one charge of $14,947 covers your next 6 months (pay for 5, get 6; 6 months at $2,997 every 30 days would be $17,982; you save $3,035). It never repeats by itself: before the 6 months end we email you to choose pay ahead again, every 30 days at $2,997, or stop. If you don't answer, it goes to every 30 days at $2,997, with a reminder 7 days before the first charge."
+   "line": "Or pay ahead: one charge of $14,947, taken today at checkout, covers your first 6 paid months, which start after your 30 free days; pay for 5, get 6, you save $3,035 (6 months at $2,997 every 30 days would be $17,982). It never repeats by itself: before the 6 paid months end we email you to choose pay ahead again, every 30 days at $2,997, or stop. If you don't answer, it goes to every 30 days at $2,997, with a reminder 7 days before the first charge. Cancel before your 30 free days end and you get the full $14,947 back."
   },
   "wave_4|first_shop|core": {
    "plan": "payahead6",
-   "price": 2447,
+   "price": 2485,
    "months": 6,
    "monthly": 497,
    "month_prices": [
@@ -336,10 +336,10 @@
    ],
    "six_monthly": 2982,
    "six_month_cost": 2982,
-   "saves": 535,
+   "saves": 497,
    "pay_for_5": true,
    "free_days": 60,
-   "line": "Or pay ahead: your first 60 days still cost nothing, then one charge of $2,447 covers your next 6 months (pay for 5, get 6; 6 months at $497 every 30 days would be $2,982; you save $535). It never repeats by itself: before the 6 months end we email you to choose pay ahead again, every 30 days at $497, or stop. If you don't answer, it goes to every 30 days at $497, with a reminder 7 days before the first charge."
+   "line": "Or pay ahead: one charge of $2,485, taken today at checkout, covers your first 6 paid months, which start after your 60 free days; pay for 5, get 6, you save $497 (6 months at $497 every 30 days would be $2,982). It never repeats by itself: before the 6 paid months end we email you to choose pay ahead again, every 30 days at $497, or stop. If you don't answer, it goes to every 30 days at $497, with a reminder 7 days before the first charge. Cancel before your 60 free days end and you get the full $2,485 back."
   },
   "wave_4|first_shop|ads": {
    "plan": "payahead6",
@@ -359,7 +359,7 @@
    "saves": 1035,
    "pay_for_5": true,
    "free_days": 60,
-   "line": "Or pay ahead: your first 60 days still cost nothing, then one charge of $4,947 covers your next 6 months (pay for 5, get 6; 6 months at $997 every 30 days would be $5,982; you save $1,035). It never repeats by itself: before the 6 months end we email you to choose pay ahead again, every 30 days at $997, or stop. If you don't answer, it goes to every 30 days at $997, with a reminder 7 days before the first charge."
+   "line": "Or pay ahead: one charge of $4,947, taken today at checkout, covers your first 6 paid months, which start after your 60 free days; pay for 5, get 6, you save $1,035 (6 months at $997 every 30 days would be $5,982). It never repeats by itself: before the 6 paid months end we email you to choose pay ahead again, every 30 days at $997, or stop. If you don't answer, it goes to every 30 days at $997, with a reminder 7 days before the first charge. Cancel before your 60 free days end and you get the full $4,947 back."
   },
   "wave_4|first_shop|metro_lock": {
    "plan": "payahead6",
@@ -379,7 +379,7 @@
    "saves": 2535,
    "pay_for_5": true,
    "free_days": 60,
-   "line": "Or pay ahead: your first 60 days still cost nothing, then one charge of $12,447 covers your next 6 months (pay for 5, get 6; 6 months at $2,497 every 30 days would be $14,982; you save $2,535). It never repeats by itself: before the 6 months end we email you to choose pay ahead again, every 30 days at $2,497, or stop. If you don't answer, it goes to every 30 days at $2,497, with a reminder 7 days before the first charge."
+   "line": "Or pay ahead: one charge of $12,447, taken today at checkout, covers your first 6 paid months, which start after your 60 free days; pay for 5, get 6, you save $2,535 (6 months at $2,497 every 30 days would be $14,982). It never repeats by itself: before the 6 paid months end we email you to choose pay ahead again, every 30 days at $2,497, or stop. If you don't answer, it goes to every 30 days at $2,497, with a reminder 7 days before the first charge. Cancel before your 60 free days end and you get the full $12,447 back."
   },
   "wave_4|first_shop|complete": {
    "plan": "payahead6",
@@ -399,27 +399,27 @@
    "saves": 3035,
    "pay_for_5": true,
    "free_days": 60,
-   "line": "Or pay ahead: your first 60 days still cost nothing, then one charge of $14,947 covers your next 6 months (pay for 5, get 6; 6 months at $2,997 every 30 days would be $17,982; you save $3,035). It never repeats by itself: before the 6 months end we email you to choose pay ahead again, every 30 days at $2,997, or stop. If you don't answer, it goes to every 30 days at $2,997, with a reminder 7 days before the first charge."
+   "line": "Or pay ahead: one charge of $14,947, taken today at checkout, covers your first 6 paid months, which start after your 60 free days; pay for 5, get 6, you save $3,035 (6 months at $2,997 every 30 days would be $17,982). It never repeats by itself: before the 6 paid months end we email you to choose pay ahead again, every 30 days at $2,997, or stop. If you don't answer, it goes to every 30 days at $2,997, with a reminder 7 days before the first charge. Cancel before your 60 free days end and you get the full $14,947 back."
   },
   "wave_4|full|core": {
    "plan": "payahead6",
-   "price": 2447,
+   "price": 2485,
    "months": 6,
    "monthly": 497,
    "month_prices": [
-    247,
+    497,
     497,
     497,
     497,
     497,
     497
    ],
-   "six_monthly": 2732,
-   "six_month_cost": 2732,
-   "saves": 285,
-   "pay_for_5": false,
+   "six_monthly": 2982,
+   "six_month_cost": 2982,
+   "saves": 497,
+   "pay_for_5": true,
    "free_days": 30,
-   "line": "Or pay ahead: your first 30 days still cost nothing, then one charge of $2,447 covers your next 6 months (paid every 30 days, those same 6 months would be $2,732: $247 for your second 30 days, then $497 every 30 days; you save $285). It never repeats by itself: before the 6 months end we email you to choose pay ahead again, every 30 days at $497, or stop. If you don't answer, it goes to every 30 days at $497, with a reminder 7 days before the first charge."
+   "line": "Or pay ahead: one charge of $2,485, taken today at checkout, covers your first 6 paid months, which start after your 30 free days; pay for 5, get 6, you save $497 (6 months at $497 every 30 days would be $2,982). It never repeats by itself: before the 6 paid months end we email you to choose pay ahead again, every 30 days at $497, or stop. If you don't answer, it goes to every 30 days at $497, with a reminder 7 days before the first charge. Cancel before your 30 free days end and you get the full $2,485 back."
   },
   "wave_4|full|ads": {
    "plan": "payahead6",
@@ -439,7 +439,7 @@
    "saves": 1035,
    "pay_for_5": true,
    "free_days": 30,
-   "line": "Or pay ahead: your first 30 days still cost nothing, then one charge of $4,947 covers your next 6 months (pay for 5, get 6; 6 months at $997 every 30 days would be $5,982; you save $1,035). It never repeats by itself: before the 6 months end we email you to choose pay ahead again, every 30 days at $997, or stop. If you don't answer, it goes to every 30 days at $997, with a reminder 7 days before the first charge."
+   "line": "Or pay ahead: one charge of $4,947, taken today at checkout, covers your first 6 paid months, which start after your 30 free days; pay for 5, get 6, you save $1,035 (6 months at $997 every 30 days would be $5,982). It never repeats by itself: before the 6 paid months end we email you to choose pay ahead again, every 30 days at $997, or stop. If you don't answer, it goes to every 30 days at $997, with a reminder 7 days before the first charge. Cancel before your 30 free days end and you get the full $4,947 back."
   },
   "wave_4|full|metro_lock": {
    "plan": "payahead6",
@@ -459,7 +459,7 @@
    "saves": 2535,
    "pay_for_5": true,
    "free_days": 30,
-   "line": "Or pay ahead: your first 30 days still cost nothing, then one charge of $12,447 covers your next 6 months (pay for 5, get 6; 6 months at $2,497 every 30 days would be $14,982; you save $2,535). It never repeats by itself: before the 6 months end we email you to choose pay ahead again, every 30 days at $2,497, or stop. If you don't answer, it goes to every 30 days at $2,497, with a reminder 7 days before the first charge."
+   "line": "Or pay ahead: one charge of $12,447, taken today at checkout, covers your first 6 paid months, which start after your 30 free days; pay for 5, get 6, you save $2,535 (6 months at $2,497 every 30 days would be $14,982). It never repeats by itself: before the 6 paid months end we email you to choose pay ahead again, every 30 days at $2,497, or stop. If you don't answer, it goes to every 30 days at $2,497, with a reminder 7 days before the first charge. Cancel before your 30 free days end and you get the full $12,447 back."
   },
   "wave_4|full|complete": {
    "plan": "payahead6",
@@ -479,7 +479,7 @@
    "saves": 3035,
    "pay_for_5": true,
    "free_days": 30,
-   "line": "Or pay ahead: your first 30 days still cost nothing, then one charge of $14,947 covers your next 6 months (pay for 5, get 6; 6 months at $2,997 every 30 days would be $17,982; you save $3,035). It never repeats by itself: before the 6 months end we email you to choose pay ahead again, every 30 days at $2,997, or stop. If you don't answer, it goes to every 30 days at $2,997, with a reminder 7 days before the first charge."
+   "line": "Or pay ahead: one charge of $14,947, taken today at checkout, covers your first 6 paid months, which start after your 30 free days; pay for 5, get 6, you save $3,035 (6 months at $2,997 every 30 days would be $17,982). It never repeats by itself: before the 6 paid months end we email you to choose pay ahead again, every 30 days at $2,997, or stop. If you don't answer, it goes to every 30 days at $2,997, with a reminder 7 days before the first charge. Cancel before your 30 free days end and you get the full $14,947 back."
   }
  }
 }
