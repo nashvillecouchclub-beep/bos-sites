@@ -153,11 +153,11 @@ def page(n: dict) -> str:
 </main>
 <footer><div class="wrap">
 <div class="cols">
-<div><h3>Booked Out Solutions</h3><p>P.O. Box 1166, Smyrna, TN 37167</p><p>hello@getbookedoutsolutions.com</p></div>
+<div><h3>Booked Out Solutions</h3><p>hello@getbookedoutsolutions.com</p><p>Working with local service businesses everywhere, by phone, email and online.</p></div>
 <div><h3>Good to know</h3><div class="links"><a href="price-{n['trade']}.html">Prices for {e(n['trade_word'])} shops</a><a href="{n['trade']}-terms.html">Terms in plain words</a><a href="{n['trade']}-privacy.html">Privacy</a><a href="{n['trade']}-how-we-use-ai.html">How we use AI</a></div></div>
 <div><h3>Opt out</h3><p>Got an email from us and don't want another? Reply "stop", or email <a href="mailto:hello@getbookedoutsolutions.com?subject=stop">hello@getbookedoutsolutions.com</a>, and you're off the list for good.</p></div>
 </div>
-<p class="legal">© 2026 Booked Out Solutions, Smyrna, Tennessee. <span class="credit" style="display:block">Screens, messages and numbers marked Example show how the work looks. {ex} is an example business. Photos are free-license stock from Unsplash and do not show our clients.</span></p>
+<p class="legal">© 2026 Booked Out Solutions. <span class="credit" style="display:block">Screens, messages and numbers marked Example show how the work looks. {ex} is an example business. Photos are free-license stock from Unsplash and do not show our clients.</span></p>
 </div></footer>
 </body>
 </html>
