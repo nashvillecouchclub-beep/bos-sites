@@ -258,7 +258,7 @@ await test('Budget line math for each range, absent when not given', () => {
     const line = T.budgetLine(k);
     assert.ok(line.startsWith('Shops your size spend 6 to 8% of revenue to grow; '), k);
     assert.ok(line.includes(v), k + ' -> ' + line);
-    assert.ok(line.endsWith('Core is $497 every 30 days, or $2,485 paid ahead for 6 months.'));
+    assert.ok(line.endsWith('Core is $497 every 30 days.'));
     assert.ok(T.renderReport({ ...base, revenue: k }).html.includes(v.replace(/'/g, '&#39;')), 'in report: ' + k);
   }
   assert.equal(T.budgetLine('Rather not say'), '');
