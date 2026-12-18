@@ -8,7 +8,7 @@
 //    The raw token is never stored here: the page hashes the token in the address and looks up `in:<sha>`.
 //    - The engine pushes each open intake (POST /api/signup/intake-open) with the token hash, its csrf, the prefill
 //      (email, first name, business) and its pay-ahead offer: the dict pickpage.payahead_for() returned for THIS client,
-//      or null. The page shows the 6-month pay-ahead choice only when that dict is there AND passes payaheadOk() below
+//      or null. The page shows the 6-month pay-ahead choice only when that dict is there AND passes payaheadOffered() below (Core only)
 //      (the same checks as billing.payahead_compare); otherwise the choice is hidden and a posted "payahead6" is refused.
 //    - Form rules = onboarding.INTAKE_SPEC: csrf, honeypot (bot_field), 10 posts per IP per hour, noindex, escaped output,
 //      field names / max lengths / required = onboarding.INTAKE_FIELDS, the same email check as validate_intake.
@@ -101,11 +101,17 @@ export function payaheadOk(pa) {
   if (!pa.pay_for_5 && /pay for 5/i.test(pa.line)) return false;
   return true;
 }
-// the engine's own line (pickpage.payahead_for "line"), without its "Or pay ahead:" lead-in
-export const paLine = (pa) => { const t = pa.line.replace(/^Or pay ahead:\s*/i, ''); return t.charAt(0).toUpperCase() + t.slice(1); };
-// = pickpage.terms_lines() pay-ahead sentence
-export const payaheadTerms = (pa) => `If you pay 6 months ahead: nothing is charged at sign up. After your free days, your card on file is ` +
-  `charged once, ${money(pa.price)}, for your next 6 months. That charge never repeats by itself; another 6 months only happens if you reply 1 to choose it.`;
+// Only Core has a pay-ahead Square link (square.link/u/cDMFuH4v, $2,485, Rickey Dec 14 3:42 pm). Ads / Metro Lock / Complete have none,
+// so the intake page never offers them a pay-ahead choice (fail closed: anything that is not Core's exact numbers is hidden).
+export const CORE_PAYAHEAD = { price: 2485, monthly: 497 };
+export const payaheadOffered = (pa) => payaheadOk(pa) && pa.price === CORE_PAYAHEAD.price && pa.monthly === CORE_PAYAHEAD.monthly;
+// The intake page comes AFTER a monthly Square sign-up and never charges (engine agree_and_pay via="intake": charged 0).
+export const paLine = (pa) => `${money(pa.price)} covers your first 6 paid months, which start after your ${pa.free_days} free days ` +
+  `(${pa.pay_for_5 ? 'pay for 5, get 6; ' : ''}you save ${money(pa.saves)} next to paying every 30 days).`;
+export const payaheadTerms = (pa) => `If you pick 6 months ahead, we email you the secure Square pay-ahead link, and the one ${money(pa.price)} ` +
+  `charge is taken when you pay it. Until you pay it, you stay on every 30 days, as you signed up. That charge never repeats by itself; ` +
+  `another 6 months only happens if you reply 1 to choose it. If you paid it and cancel before your free days end, you get the full ` +
+  `${money(pa.price)} back.`;
 
 // ------------------------------------------------------------------ page
 const LOGO = '<svg aria-hidden="true" class="bo-mark" height="38" viewBox="0 0 100 100" width="38" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="hlg" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stop-color="#fff3c8"/><stop offset=".45" stop-color="#EDB547"/><stop offset="1" stop-color="#9c6c18"/></linearGradient><linearGradient id="hlt" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#FFD56B"/><stop offset="1" stop-color="#c08a23"/></linearGradient><radialGradient cx=".5" cy=".35" id="hln" r=".7"><stop offset="0" stop-color="#2a3a86"/><stop offset=".7" stop-color="#0e1636"/><stop offset="1" stop-color="#070b20"/></radialGradient></defs><g><circle cx="50" cy="50" fill="url(#hlg)" r="50"/><circle cx="50" cy="50" fill="url(#hln)" r="42"/><g transform="rotate(-6 50 52)"><rect fill="#F6F1E7" height="48" rx="7" width="56" x="22" y="27"/><path d="M22 34a7 7 0 0 1 7-7h42a7 7 0 0 1 7 7v4h-56z" fill="#16204A"/><rect fill="url(#hlg)" height="11" rx="2.5" width="5" x="34" y="21"/><rect fill="url(#hlg)" height="11" rx="2.5" width="5" x="61" y="21"/><rect fill="#e2d8c4" height="14" rx="3" width="22" x="26" y="42"/><path d="M32 45.5l10 7m0 -7l-10 7" stroke="#E5484D" stroke-linecap="round" stroke-width="3"/><rect fill="url(#hlt)" height="14" rx="3" width="22" x="52" y="42"/><rect fill="url(#hlt)" height="14" rx="3" width="22" x="26" y="58"/><rect fill="url(#hlt)" height="14" rx="3" width="22" x="52" y="58"/></g></g></svg>';
@@ -138,7 +144,7 @@ export const DONE_PAGE = (first) => shell('Thank you', '<section class="hero"><d
   '<p>Need to change something you sent? Just reply to that email and tell us.</p></div></section>');
 
 export function intakePage(token, rec, values = {}, errors = []) {
-  const pa = payaheadOk(rec.payahead) ? rec.payahead : null;
+  const pa = payaheadOffered(rec.payahead) ? rec.payahead : null;
   const v = (n) => esc(values[n] ?? (rec.prefill || {})[n] ?? '');
   const rows = INTAKE_FIELDS.map((f) => {
     const id = 'f-' + f.name; const req = f.required ? ' required' : '';
@@ -156,7 +162,7 @@ export function intakePage(token, rec, values = {}, errors = []) {
   const payBlock = pa ? '<div class="card" style="margin-top:18px"><h3>How do you want to pay?</h3>' +
     `<label class="pick"><input type="radio" name="plan" value="monthly"${plan === 'monthly' ? ' checked' : ''}><span>Every 30 days, as you signed up. Nothing changes.</span></label>` +
     `<label class="pick"><input type="radio" name="plan" value="payahead6"${plan === 'payahead6' ? ' checked' : ''}><span><b>6 months ahead.</b> ${esc(paLine(pa))}</span></label>` +
-    `<p class="fine" style="margin:8px 0 0">${esc(payaheadTerms(pa))} Nothing is charged today, whichever you pick.</p></div>` : '';
+    `<p class="fine" style="margin:8px 0 0">${esc(payaheadTerms(pa))} Nothing is charged on this page, whichever you pick.</p></div>` : '';
   const errBlock = errors.length ? `<div class="card" role="alert" style="margin-bottom:18px"><p class="err" style="margin:0">Please check: ${esc(errors.join('; '))}.</p></div>` : '';
   return shell('Your shop details', '<section class="hero"><div class="wrap narrow"><span class="kicker"><i></i>Step 1 of your start list</span>' +
     '<h1>Tell us about your shop.</h1><p class="lead">About 6 minutes, one time. We use these answers to set up your work, so nothing gets guessed. Fields with * are needed.</p></div></section>' +
@@ -204,7 +210,7 @@ async function intakeRoute(req, env, token, now) {
   if (!sameText(String(form.csrf || ''), String(rec.csrf || ''))) return html(DEAD_PAGE(), 403);
   const clean = Object.fromEntries(INTAKE_FIELDS.map((f) => [f.name, String(form[f.name] ?? '').trim()]));
   const errs = validateIntake(clean);
-  const pa = payaheadOk(rec.payahead) ? rec.payahead : null;
+  const pa = payaheadOffered(rec.payahead) ? rec.payahead : null;
   const plan = form.plan || 'monthly';
   if (plan !== 'monthly' && !(plan === 'payahead6' && pa)) errs.push('that way to pay is not offered for your plan');
   if (errs.length) return html(intakePage(token, rec, { ...clean, plan }, errs), 400);
@@ -333,7 +339,7 @@ async function engineApi(req, env, path, now) {
       if (o) { const r = JSON.parse(o); if (r.status === 'awaiting_intake') { r.status = 'replaced'; await env.KV.put('in:' + oldSha, JSON.stringify(r)); } }
     }
     const pre = { email: String(prefill.email || '').slice(0, 120), owner_first: String(prefill.owner_first || '').slice(0, 40), shop: String(prefill.shop || '').slice(0, 120) };
-    const rec = { subscription_id: sid, csrf, prefill: pre, payahead: payaheadOk(payahead) ? payahead : null, test: !!test,
+    const rec = { subscription_id: sid, csrf, prefill: pre, payahead: payaheadOffered(payahead) ? payahead : null, test: !!test,
       status: 'awaiting_intake', opened: new Date(now).toISOString() };
     await env.KV.put('in:' + sha, JSON.stringify(rec));
     await env.KV.put('insub:' + sid, sha);

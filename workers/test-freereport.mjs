@@ -217,7 +217,7 @@ await test('Report without lookup data: Google parts pending, not complete', () 
   assert.match(r.html, /Your free report for Test Shop Heating and Air \(FAKE\)/);
   assert.match(r.html, /Start your free 30 days/);
   assert.match(r.html, /price-hvac\.html/);
-  assert.match(r.html, /Nothing is charged for 30 days\. Cancel any time with one reply\./);
+  assert.match(r.html, /If you pay every 30 days, nothing is charged for 30 days\. Cancel any time with one reply\./);
   assert.match(r.html, /noindex/);
   assert.doesNotMatch(r.html, /marketing budget/i);
 });
@@ -258,7 +258,7 @@ await test('Budget line math for each range, absent when not given', () => {
     const line = T.budgetLine(k);
     assert.ok(line.startsWith('Shops your size spend 6 to 8% of revenue to grow; '), k);
     assert.ok(line.includes(v), k + ' -> ' + line);
-    assert.ok(line.endsWith('Core is $997.'));
+    assert.ok(line.endsWith('Core is $497 every 30 days.'));
     assert.ok(T.renderReport({ ...base, revenue: k }).html.includes(v.replace(/'/g, '&#39;')), 'in report: ' + k);
   }
   assert.equal(T.budgetLine('Rather not say'), '');

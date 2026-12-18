@@ -370,7 +370,7 @@ function budgetLine(revenue) {
   if (!lo) x = `up to about ${money(hi * 0.08 / 12)} a month`;
   else if (!hi) x = `about ${money(lo * 0.06 / 12)} a month or more`;
   else x = `about ${money(lo * 0.06 / 12)} to ${money(hi * 0.08 / 12)} a month`;
-  return `Shops your size spend 6 to 8% of revenue to grow; for you that's ${x}. Core is $997.`;
+  return `Shops your size spend 6 to 8% of revenue to grow; for you that's ${x}. Core is $497 every 30 days.`;
 }
 
 function pickFixes(rec) {
@@ -504,7 +504,7 @@ function renderReport(rec) {
 
   // 8 next step
   const href = `${SITE}/${trade.price}`;
-  sec('One next step', `<p><a class="btn" href="${href}">Start your free 30 days</a></p><p class="sub">Nothing is charged for 30 days. Cancel any time with one reply.</p>`);
+  sec('One next step', `<p><a class="btn" href="${href}">Start your free 30 days</a></p><p class="sub">If you pay every 30 days, nothing is charged for 30 days. Cancel any time with one reply.</p>`);
 
   const day = new Date(rec.received || Date.now()).toLocaleDateString('en-US', { timeZone: TZ, month: 'long', day: 'numeric', year: 'numeric' });
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><title>Your free report | Booked Out Solutions</title><style>${CSS}</style></head><body><main>`

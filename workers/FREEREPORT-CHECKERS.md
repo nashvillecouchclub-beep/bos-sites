@@ -33,8 +33,8 @@ Fail the report if any of these is not true:
 Fail the report if any of these is not true:
 - The locked free report wording is unchanged. It is called the "free report", never "free look" or "free check".
   The header line is "Built from your real Google listing and a few quick checks. It is yours to keep."
-  The next step reads "Start your free 30 days" and "Nothing is charged for 30 days. Cancel any time with one reply."
-  The budget line reads "Shops your size spend 6 to 8% of revenue to grow; for you that's ... Core is $997."
+  The next step reads "Start your free 30 days" and "If you pay every 30 days, nothing is charged for 30 days. Cancel any time with one reply."
+  The budget line reads "Shops your size spend 6 to 8% of revenue to grow; for you that's ... Core is $497 every 30 days."
 - Nothing promises or implies jobs, calls, revenue, a ranking or a result ("you will rank", "more jobs guaranteed", and so on).
 - There are no long dashes and no emojis anywhere in what the owner sees, including review text.
 - It doesn't lead with AI, names none of our tools or how we run (no Claude, no agents, no stack), and says
