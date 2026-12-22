@@ -69,3 +69,29 @@ console.log('all 8 src tests passed');
   assert.equal((await post({ token: T5, answers: [{ item: 'newone', answer: 'approved' }] })).status, 400);
 }
 console.log('extra tests 9-11 passed');
+// 12 (Dec 22) private repo: with GITHUB_TOKEN the page and register come from the GitHub API; the token goes nowhere else
+{
+  const T5 = 'e'.repeat(40), calls = []; let apiUp = true, pub = false; const prev = globalThis.fetch;
+  const kv5 = () => kv({ ['src:' + T5]: 'clients/pages/t5.html', ['page:' + T5]: JSON.stringify({ client: 'z', items: {} }), ['html:' + T5]: '<html>KV5</html>' });
+  globalThis.fetch = async (url, o = {}) => { url = String(url); const auth = (o.headers || {}).Authorization || ''; calls.push([url, auth]);
+    const api = url.startsWith('https://api.github.com/repos/nashvillecouchclub-beep/bos-sites/contents/clients/pages/t5.');
+    if (api ? !(apiUp && auth === 'Bearer tok') : !pub) return new Response('nf', { status: 404 });
+    return url.includes('.register.json') ? new Response(JSON.stringify({ client: 'z', items: { p: { title: 'P' } } })) : new Response(HTML); };
+  const go = async (e, p, o) => W.fetch(new Request('https://x' + p, o), e, ctx);
+  const e1 = { KV: kv5(), GITHUB_TOKEN: 'tok' };
+  assert.match(await (await go(e1, `/c/${T5}/`)).text(), /REPO PAGE/);
+  assert.equal((await (await go(e1, '/api/client-answer', { method: 'POST', body: JSON.stringify({ token: T5, answers: [{ item: 'p', answer: 'approved' }] }) })).json()).saved, true);
+  assert.ok(calls.length && calls.every(([u]) => u.startsWith('https://api.github.com/')));
+  apiUp = false; pub = true; calls.length = 0; // bad or expired token while the repo is public: page still loads
+  assert.match(await (await go({ KV: kv5(), GITHUB_TOKEN: 'old' }, `/c/${T5}/`)).text(), /REPO PAGE/);
+  assert.ok(calls.filter(([u]) => u.includes('raw.githubusercontent')).every(([, a]) => a === ''));
+  pub = false; // private and the token is bad: the saved copy is served, never an error
+  assert.match(await (await go({ KV: kv5(), GITHUB_TOKEN: 'old' }, `/c/${T5}/`)).text(), /KV5/);
+  const f0 = globalThis.fetch; pub = true; // 200 with an empty body: the public copy is used
+  globalThis.fetch = async (u, o) => (String(u).startsWith('https://api.') ? new Response('') : f0(u, o));
+  assert.match(await (await go({ KV: kv5(), GITHUB_TOKEN: 'tok' }, `/c/${T5}/`)).text(), /REPO PAGE/); globalThis.fetch = f0; pub = false;
+  apiUp = true; calls.length = 0; // no token: the API is never called
+  await go({ KV: kv5() }, `/c/${T5}/`); assert.ok(calls.every(([u]) => !u.includes('api.github.com')));
+  globalThis.fetch = prev;
+}
+console.log('private repo tests passed');
