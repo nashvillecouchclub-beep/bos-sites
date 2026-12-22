@@ -12,13 +12,18 @@ async function test(name, fn) {
 }
 
 function kv() {
-  const m = new Map();
+  const m = new Map(), md = new Map();
   return {
     m,
     async get(k) { return m.has(k) ? m.get(k) : null; },
-    async put(k, v) { m.set(k, String(v)); },
-    async delete(k) { m.delete(k); },
-    async list({ prefix }) { return { keys: [...m.keys()].filter((k) => k.startsWith(prefix)).map((name) => ({ name })) }; },
+    async put(k, v, o) { m.set(k, String(v)); if (o && o.metadata) md.set(k, o.metadata); else md.delete(k); },
+    async delete(k) { m.delete(k); md.delete(k); },
+    // Like the real KV: sorted by name, at most 1,000 a page with a cursor.
+    async list({ prefix, cursor }) {
+      const all = [...m.keys()].filter((k) => k.startsWith(prefix)).sort(), a = Number(cursor || 0), page = all.slice(a, a + 1000);
+      const keys = page.map((name) => (md.has(name) ? { name, metadata: md.get(name) } : { name }));
+      return a + 1000 < all.length ? { keys, list_complete: false, cursor: String(a + 1000) } : { keys, list_complete: true };
+    },
   };
 }
 // A fake fetch that records every call and answers like the lookup worker.
@@ -519,6 +524,41 @@ await test('Send routes: Resend works, a route with no settings fails softly, an
   assert.equal((await T.sendMail({ LIVE: 'on', SEND_ROUTE: 'smtp' }, m, f)).error, 'unknown SEND_ROUTE');
   const off = await T.sendMail({ SEND_ROUTE: 'resend', RESEND_KEY: 'x' }, m, f);
   assert.equal(off.ok, false, 'with LIVE off even a direct sendMail call is blocked'); assert.match(off.error, /blocked outbound/);
+});
+
+await test('A pile of old requests never stops a new one: it is built on the next run, and old ones still take turns', async () => {
+  for (const size of [250, 401, 1300]) {
+    const env = { KV: kv(), STATUS_KEY: 'k' }, now = at('2026-11-17T10:30:00-06:00');
+    for (let i = 0; i < size; i++) { // built, unsent, far from due, listed before today's by name
+      const id = 'fr-20261101-' + String(i).padStart(6, '0');
+      await env.KV.put('open:' + id, '1');
+      await env.KV.put('req:' + id, JSON.stringify({ id, token: 'a'.repeat(48), status: 'built', alerts: {}, sections: {}, pending: [], business_name: 'Old Shop',
+        received: now.toISOString(), warn: '2026-11-17T15:00:00Z', due: '2026-11-17T15:30:00Z', test: true }));
+    }
+    const { id } = await (await T.submit(post({ ...SHOP, email: 'late@fakeshop-test.com' }), env, now)).json();
+    await T.tick(env, now, fakeFetch({}));
+    assert.equal(JSON.parse(await env.KV.get('req:' + id)).status, 'built', 'built on the first run with ' + size + ' old ones');
+    for (let i = 1; i <= Math.ceil(size / 200) + 1; i++) await T.tick(env, new Date(now.getTime() + i * 900000), fakeFetch({}));
+    const missed = [...env.KV.m.keys()].filter((k) => k.startsWith('req:fr-20261101')).filter((k) => !JSON.parse(env.KV.m.get(k)).alerts.overdue);
+    assert.equal(missed.length, 0, 'every old one got its overdue alert with ' + size);
+  }
+});
+await test('One visitor can send 10 requests a day; others and visitors with no IP are not affected; the IP itself is never saved', async () => {
+  const env = { KV: kv(), STATUS_KEY: 'k' }, now = at('2026-11-17T10:30:00-06:00');
+  const from = (n, ip) => { const r = post({ ...SHOP, email: `v${n}@fakeshop-test.com` }); if (ip) r.headers.set('x-bo-client-ip', ip); return r; };
+  for (let i = 0; i < 10; i++) assert.equal((await T.submit(from(i, '203.0.113.7'), env, now)).status, 200);
+  assert.equal((await T.submit(from(10, '203.0.113.7'), env, now)).status, 429);
+  assert.equal((await T.submit(from(11, '203.0.113.8'), env, now)).status, 200);
+  for (let i = 20; i < 35; i++) assert.equal((await T.submit(from(i), env, now)).status, 200);
+  assert.equal((await T.submit(from(40, '203.0.113.7'), env, at('2026-11-18T10:30:00-06:00'))).status, 200, 'open again the next day');
+  assert.ok(![...env.KV.m.entries()].some(([k, v]) => (k + v).includes('203.0.113')));
+  // Calling the worker directly with a made-up visitor header does not get around it.
+  const env2 = { KV: kv(), STATUS_KEY: 'k' }; let ok = 0;
+  for (let i = 0; i < 25; i++) { const r = from(i, '198.51.100.' + i); r.headers.set('cf-connecting-ip', '192.0.2.9'); if ((await T.submit(r, env2, now)).status === 200) ok++; }
+  assert.equal(ok, 10);
+  // Through the front door every visitor shares Cloudflare's address, and each is still counted alone.
+  const env3 = { KV: kv(), STATUS_KEY: 'k' };
+  for (let i = 0; i < 25; i++) { const r = from(i, '198.51.100.' + i); r.headers.set('cf-connecting-ip', '2a06:98c0:3600::103'); assert.equal((await T.submit(r, env3, now)).status, 200); }
 });
 
 console.log(`\n${pass} passed, ${fail} failed`);
