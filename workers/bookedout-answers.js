@@ -31,20 +31,29 @@ const ITEM = /^[a-z0-9][a-z0-9-]{0,60}$/;
 const BASE = ['approved', 'change', 'done', 'help'];
 const SRC = /^clients\/pages\/[a-z0-9][a-z0-9-]{0,80}\.html$/;
 const RAW = 'https://raw.githubusercontent.com/nashvillecouchclub-beep/bos-sites/main/';
+const API = 'https://api.github.com/repos/nashvillecouchclub-beep/bos-sites/contents/';
 
 // Repo-backed page (Dec 13): returns {html, page} with KV fallback.
 async function getSrc(env, token) {
   const src = await env.KV.get('src:' + token);
   return src && SRC.test(src) ? src : null;
 }
-async function rawGet(path, fresh) {
+// env.GITHUB_TOKEN (optional secret, read-only on this one repo): lets the page load once the repo is private (Dec 22).
+// Not cached, because the answer is private. No token, or the token fails: the old public address is tried.
+async function rawGet(env, path, fresh) {
+  if (env.GITHUB_TOKEN) {
+    try {
+      const r = await fetch(API + path + '?ref=main', { headers: { Authorization: 'Bearer ' + env.GITHUB_TOKEN, Accept: 'application/vnd.github.raw+json', 'User-Agent': 'bookedout-answers', 'X-GitHub-Api-Version': '2022-11-28' }, signal: AbortSignal.timeout(3000) });
+      if (r.status === 200) return await r.text();
+    } catch { /* fall through to the public address */ }
+  }
   try {
     const r = await fetch(RAW + path + (fresh ? '?v=' + Date.now() : ''), Object.assign({ signal: AbortSignal.timeout(3000) }, fresh ? {} : { cf: { cacheTtl: 60, cacheEverything: true } }));
     return r.status === 200 ? await r.text() : null;
   } catch { return null; }
 }
-async function repoReg(src, fresh) {
-  const t = await rawGet(src.replace(/\.html$/, '.register.json'), fresh);
+async function repoReg(env, src, fresh) {
+  const t = await rawGet(env, src.replace(/\.html$/, '.register.json'), fresh);
   let reg = null; try { reg = t ? JSON.parse(t) : null; } catch { reg = null; }
   return reg && reg.client && reg.items && typeof reg.items === 'object' && !Array.isArray(reg.items) ? reg : null;
 }
@@ -52,7 +61,7 @@ async function loadPage(env, token, fresh) {
   const kv = JSON.parse((await env.KV.get('page:' + token)) || 'null');
   const src = await getSrc(env, token);
   if (!src) return kv;
-  const reg = await repoReg(src, fresh);
+  const reg = await repoReg(env, src, fresh);
   if (!reg || (kv && reg.client && kv.client && reg.client !== kv.client)) return kv;
   const base = kv || { client: reg.client, client_name: reg.client_name, week: reg.week, items: {} };
   return { ...base, items: { ...(base.items || {}), ...reg.items } };
@@ -61,7 +70,7 @@ async function loadHtml(env, token) {
   const src = await getSrc(env, token);
   if (src) {
     // Serve the repo page only when its register also loads, so every card shown can be saved.
-    const [h, reg] = await Promise.all([rawGet(src), repoReg(src)]);
+    const [h, reg] = await Promise.all([rawGet(env, src), repoReg(env, src)]);
     const kv = JSON.parse((await env.KV.get('page:' + token)) || 'null');
     const same = !kv || !kv.client || reg && reg.client === kv.client;
     if (h && reg && same && h.length > 1000 && /<html/i.test(h)) return h;

@@ -223,3 +223,11 @@ How the engine uses it (all need `k` = SIGNUP_KEY):
   then Square keeps the every-30-days plan (a live chat swaps it at GO LIVE).
 - Tests: `node workers/test-signup.mjs` (no network; signature vector made by the engine's own `verify_webhook`; all 24
   pay-ahead combos from `pickpage.payahead_for`, in `workers/signup-payahead-fixtures.json`, regenerated Dec 14 from engine r3d) and `node workers/test-pages-frontdoor.mjs`.
+
+## bookedout-answers: private repo (Dec 22 2026)
+
+- Client pages load from this repo. While it is public nothing is needed. Before it goes private, add the secret `GITHUB_TOKEN`
+  to the worker: a fine-grained GitHub token for this one repo, Contents = read only. Never in this repo.
+- Order: deploy this code, add the secret, check `/c/<token>/` for every live client, then make the repo private, then check again.
+- If the token expires, pages fall back to the older copy saved in KV (`html:<token>`). Renew it before its end date.
+- Also reads the public repo: worker `bookedout-siteops` (new site jobs only) and any scheduled job that clones without access.
