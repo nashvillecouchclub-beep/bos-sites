@@ -87,6 +87,9 @@ console.log('extra tests 9-11 passed');
   assert.ok(calls.filter(([u]) => u.includes('raw.githubusercontent')).every(([, a]) => a === ''));
   pub = false; // private and the token is bad: the saved copy is served, never an error
   assert.match(await (await go({ KV: kv5(), GITHUB_TOKEN: 'old' }, `/c/${T5}/`)).text(), /KV5/);
+  const f0 = globalThis.fetch; pub = true; // 200 with an empty body: the public copy is used
+  globalThis.fetch = async (u, o) => (String(u).startsWith('https://api.') ? new Response('') : f0(u, o));
+  assert.match(await (await go({ KV: kv5(), GITHUB_TOKEN: 'tok' }, `/c/${T5}/`)).text(), /REPO PAGE/); globalThis.fetch = f0; pub = false;
   apiUp = true; calls.length = 0; // no token: the API is never called
   await go({ KV: kv5() }, `/c/${T5}/`); assert.ok(calls.every(([u]) => !u.includes('api.github.com')));
   globalThis.fetch = prev;

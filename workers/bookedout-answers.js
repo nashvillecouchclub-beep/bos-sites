@@ -43,8 +43,10 @@ async function getSrc(env, token) {
 async function rawGet(env, path, fresh) {
   if (env.GITHUB_TOKEN) {
     try {
-      const r = await fetch(API + path + '?ref=main', { headers: { Authorization: 'Bearer ' + env.GITHUB_TOKEN, Accept: 'application/vnd.github.raw+json', 'User-Agent': 'bookedout-answers', 'X-GitHub-Api-Version': '2022-11-28' }, signal: AbortSignal.timeout(3000) });
-      if (r.status === 200) return await r.text();
+      const r = await fetch(API + path + '?ref=main', { headers: { Authorization: 'Bearer ' + env.GITHUB_TOKEN, Accept: 'application/vnd.github.raw+json', 'User-Agent': 'bookedout-answers', 'X-GitHub-Api-Version': '2022-11-28' }, redirect: 'manual', signal: AbortSignal.timeout(2000) });
+      const t = r.status === 200 ? await r.text() : '';
+      if (path.endsWith('.json') ? /^\s*\{/.test(t) : /<html/i.test(t)) return t;
+      console.log('client page: GitHub token read failed ' + r.status); // never the token or the page
     } catch { /* fall through to the public address */ }
   }
   try {
