@@ -1225,6 +1225,8 @@ const CSS = '@font-face{font-family:"Bricolage";src:url("/fonts/bricolage-grotes
 const getJ = async (env, k) => JSON.parse((await env.KV.get(k)) || 'null');
 const putJ = (env, k, v, ttl) => env.KV.put(k, JSON.stringify(v), ttl ? { expirationTtl: ttl } : undefined);
 const KEEP = 365 * DAY;
+const IP_CAP = 10; // free report requests from one visitor in a day
+const TICK_MAX = 200; // open requests one cron run looks at
 function rand(n) { const a = new Uint8Array(n); crypto.getRandomValues(a); return Array.from(a, (x) => x.toString(16).padStart(2, '0')).join(''); }
 function newId(now) {
   const p = local(now), a = 'abcdefghijklmnopqrstuvwxyz0123456789', r = new Uint8Array(6);
@@ -1244,13 +1246,22 @@ async function submit(req, env, now = new Date()) {
   if (!v.ok) return json({ saved: false, error: 'check fields', errors: v.errors }, 400);
   const c = v.clean;
   if (await env.KV.get('rl:' + c.email)) return json({ saved: false, duplicate: true, error: 'already have it' }, 429);
+  // Dec 22: one visitor can send at most IP_CAP requests a day. The site's front door sends the visitor's own IP in
+  // x-bo-client-ip; only a one-way hash is kept, for a day. No IP seen = no cap, so a real shop is never turned away by it.
+  const ip = (req.headers.get('x-bo-client-ip') || req.headers.get('cf-connecting-ip') || '').slice(0, 64);
+  const ipKey = ip ? 'ip:' + await sha('fr|' + ip + '|' + now.toISOString().slice(0, 10)) : '';
+  if (ipKey) {
+    const n = Number(await env.KV.get(ipKey)) || 0;
+    if (n >= IP_CAP) return json({ saved: false, error: 'too many today' }, 429);
+    await env.KV.put(ipKey, String(n + 1), { expirationTtl: 86400 });
+  }
   await env.KV.put('rl:' + c.email, '1', { expirationTtl: 600 });
   const id = newId(now), clock = businessClock(now);
   const rec = { id, token: rand(24), ...c, received: now.toISOString(), start: clock.start.toISOString(), due: clock.due.toISOString(),
     warn: clock.warn.toISOString(), status: 'new', alerts: {}, sections: {}, pending: [], complete: false,
     big_shop: BIG.includes(c.revenue), test: isTestRequest(c) };
   await putJ(env, 'req:' + id, rec, KEEP);
-  await env.KV.put('open:' + id, '1', { expirationTtl: KEEP });
+  await env.KV.put('open:' + id, '1', { expirationTtl: KEEP, metadata: { s: 'new' } });
   await putJ(env, 'lead:' + id, { id, received: rec.received, first_name: c.first_name, business_name: c.business_name, email: c.email,
     phone: c.phone, trade: c.trade, town: c.town, revenue: c.revenue || '', consent: !!c.consent, page: c.page || '', niche: c.niche || '', test: rec.test });
   return json({ saved: true, id });
@@ -1308,10 +1319,33 @@ function alertText(rec, why) {
   return lines.filter((x, i, a) => x !== '' || a[i - 1] !== '').join('\n');
 }
 
+// Every open request, all pages of the list (KV gives at most 1,000 a page).
+async function openKeys(env) {
+  const out = []; let cursor;
+  for (let i = 0; i < 10; i++) {
+    const r = await env.KV.list(cursor ? { prefix: 'open:', cursor } : { prefix: 'open:' });
+    out.push(...r.keys);
+    if (r.list_complete !== false || !r.cursor) break;
+    cursor = r.cursor;
+  }
+  return out;
+}
+// Dec 22: which open requests this run looks at. With TICK_MAX or fewer it is all of them. With more, requests that are
+// still new come first (oldest first), then the rest take turns by the clock, so a pile of old or junk requests can never
+// stop a real one from being built or from getting its due-time alert.
+function pickOpen(keys, now) {
+  if (keys.length <= TICK_MAX) return keys;
+  const isNew = (k) => k.metadata && k.metadata.s === 'new';
+  const fresh = keys.filter(isNew).slice(0, TICK_MAX / 2), rest = keys.filter((k) => !fresh.includes(k));
+  const room = TICK_MAX - fresh.length, turns = Math.ceil(rest.length / room);
+  const turn = Math.floor(now.getTime() / 900000) % turns; // the cron runs every 15 minutes;
+  return fresh.concat(rest.slice(turn * room, (turn + 1) * room));
+}
+
 // The cron. Returns a short log of what it did (handy for tests).
 async function tick(env, now = new Date(), f) {
   const log = [];
-  const keys = (await env.KV.list({ prefix: 'open:' })).keys.slice(0, 200);
+  const keys = pickOpen(await openKeys(env), now);
   let builds = 0;
   for (const k of keys) {
     const id = k.name.slice(5);
@@ -1323,6 +1357,7 @@ async function tick(env, now = new Date(), f) {
       await build(env, rec, f);
       changed = true;
       rec.alerts.built = now.toISOString(); log.push('built ' + id);
+      await env.KV.put(k.name, '1', { expirationTtl: KEEP }); // no longer marked new
     } else if (rec.status === 'built' && rec.sections.reviews && rec.sections.reviews.task && !rec.sections.reviews.newest_review && (rec.sections.reviews.tries || 0) < 4) {
       rec.sections.reviews.tries = (rec.sections.reviews.tries || 0) + 1;
       try { Object.assign(rec.sections.reviews, await reviewsCall(env, rec.sections.reviews.task, f)); } catch (e) { /* next run */ }
