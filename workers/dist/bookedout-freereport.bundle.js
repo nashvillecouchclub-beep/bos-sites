@@ -1248,7 +1248,10 @@ async function submit(req, env, now = new Date()) {
   if (await env.KV.get('rl:' + c.email)) return json({ saved: false, duplicate: true, error: 'already have it' }, 429);
   // Dec 22: one visitor can send at most IP_CAP requests a day. The site's front door sends the visitor's own IP in
   // x-bo-client-ip; only a one-way hash is kept, for a day. No IP seen = no cap, so a real shop is never turned away by it.
-  const ip = (req.headers.get('x-bo-client-ip') || req.headers.get('cf-connecting-ip') || '').slice(0, 64);
+  // Someone calling the worker's own address directly could fake that header, so it only counts when the caller is
+  // Cloudflare itself (2a06:98c0: = a worker calling a worker). Anyone else is counted by their own address.
+  const peer = req.headers.get('cf-connecting-ip') || '', viaDoor = !peer || peer.startsWith('2a06:98c0:');
+  const ip = ((viaDoor && req.headers.get('x-bo-client-ip')) || (viaDoor ? '' : peer)).slice(0, 64);
   const ipKey = ip ? 'ip:' + await sha('fr|' + ip + '|' + now.toISOString().slice(0, 10)) : '';
   if (ipKey) {
     const n = Number(await env.KV.get(ipKey)) || 0;
@@ -1420,7 +1423,7 @@ function reviewItem(r) {
 async function review(u, env) {
   if (!keyOk(env, u.searchParams.get('k'))) return json({ error: 'no' }, 403);
   const list = [];
-  for (const k of (await env.KV.list({ prefix: 'open:' })).keys) {
+  for (const k of (await openKeys(env))) {
     const r = await getJ(env, 'req:' + k.name.slice(5));
     if (!r || !['built', 'held', 'checked'].includes(r.status)) continue;
     list.push(reviewItem(r));
@@ -1603,7 +1606,7 @@ async function fill(req, env) {
 
 async function status(u, env) {
   if (!keyOk(env, u.searchParams.get('k'))) return json({ error: 'no' }, 403);
-  const keys = (await env.KV.list({ prefix: 'open:' })).keys;
+  const keys = (await openKeys(env));
   const now = Date.now(), list = [];
   for (const k of keys) {
     const r = await getJ(env, 'req:' + k.name.slice(5));

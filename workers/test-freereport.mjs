@@ -552,6 +552,13 @@ await test('One visitor can send 10 requests a day; others and visitors with no 
   for (let i = 20; i < 35; i++) assert.equal((await T.submit(from(i), env, now)).status, 200);
   assert.equal((await T.submit(from(40, '203.0.113.7'), env, at('2026-11-18T10:30:00-06:00'))).status, 200, 'open again the next day');
   assert.ok(![...env.KV.m.entries()].some(([k, v]) => (k + v).includes('203.0.113')));
+  // Calling the worker directly with a made-up visitor header does not get around it.
+  const env2 = { KV: kv(), STATUS_KEY: 'k' }; let ok = 0;
+  for (let i = 0; i < 25; i++) { const r = from(i, '198.51.100.' + i); r.headers.set('cf-connecting-ip', '192.0.2.9'); if ((await T.submit(r, env2, now)).status === 200) ok++; }
+  assert.equal(ok, 10);
+  // Through the front door every visitor shares Cloudflare's address, and each is still counted alone.
+  const env3 = { KV: kv(), STATUS_KEY: 'k' };
+  for (let i = 0; i < 25; i++) { const r = from(i, '198.51.100.' + i); r.headers.set('cf-connecting-ip', '2a06:98c0:3600::103'); assert.equal((await T.submit(r, env3, now)).status, 200); }
 });
 
 console.log(`\n${pass} passed, ${fail} failed`);
