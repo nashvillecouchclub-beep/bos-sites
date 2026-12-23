@@ -743,5 +743,17 @@ await test('0004: sections with real content come first, left-out sections after
   assert.deepEqual([...r.html.matchAll(/<span class="num">(\d+)<\/span>/g)].map((m) => +m[1]), headings(r.html).map((_, i) => i + 1));
 });
 
+await test('0005: booking section says the real number of fixes (One fix: / Two fixes: / Three fixes:), none when there are none', () => {
+  const all = ['Put the phone number at the top.', 'Make the quote button bigger.', 'Say the towns you serve near the top.', 'A fourth one is never shown.'];
+  for (const [n, head] of [[1, 'One fix:'], [2, 'Two fixes:'], [3, 'Three fixes:'], [4, 'Three fixes:']]) {
+    const s4 = secOf(T.renderReport({ ...base, sections: { ...FILLS, booking: { score: 6, fixes: all.slice(0, n) } } }).html, 'Booking test from a phone');
+    assert.ok(s4.includes(`<p>${head}</p>`), n + ' -> ' + head);
+    assert.equal((s4.match(/<li>/g) || []).length, Math.min(n, 3), n + ' items');
+    for (const w of ['One fix:', 'Two fixes:', 'Three fixes:'].filter((x) => x !== head)) assert.ok(!s4.includes(w), n + ' not ' + w);
+  }
+  const none = secOf(T.renderReport({ ...base, sections: { ...FILLS, booking: { score: 6, fixes: [] } } }).html, 'Booking test from a phone');
+  assert.doesNotMatch(none, /fix(es)?:/); assert.match(none, /out of 10/);
+});
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

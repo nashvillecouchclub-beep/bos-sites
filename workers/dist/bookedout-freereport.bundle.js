@@ -1213,8 +1213,10 @@ function renderReport(rec) {
   let b4 = '';
   if (LEFT(bk)) { b4 = LEFT(bk); }
   else if (bk && bk.score != null) {
-    const fx = (bk.fixes || []).slice(0, 3).map((x) => `<li>${t(x)}</li>`).join('');
-    b4 = `<p class="score"><b>${t(Math.max(0, Math.min(10, +bk.score)))}</b> out of 10</p>${fx ? `<p>Three fixes:</p><ol class="plainlist">${fx}</ol>` : ''}`;
+    const list = (bk.fixes || []).slice(0, 3), fx = list.map((x) => `<li>${t(x)}</li>`).join('');
+    // Dec 23 (0005): say the real count (was always "Three fixes:").
+    const fxHead = ['', 'One fix:', 'Two fixes:', 'Three fixes:'][list.length];
+    b4 = `<p class="score"><b>${t(Math.max(0, Math.min(10, +bk.score)))}</b> out of 10</p>${fx ? `<p>${fxHead}</p><ol class="plainlist">${fx}</ol>` : ''}`;
   } else { b4 = PENDING; pending.push('4 Booking test'); }
   hold('booking')('Booking test from a phone', '<p class="sub">We open your website on a phone the way a customer would and score how easy it is to ask for a quote. We never send your form.</p>' + b4);
 
