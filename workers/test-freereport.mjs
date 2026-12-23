@@ -561,5 +561,199 @@ await test('One visitor can send 10 requests a day; others and visitors with no 
   for (let i = 0; i < 25; i++) { const r = from(i, '198.51.100.' + i); r.headers.set('cf-connecting-ip', '2a06:98c0:3600::103'); assert.equal((await T.submit(r, env3, now)).status, 200); }
 });
 
+// ---------- Dec 22: a section the engine cannot check for real is LEFT OUT with an honest line ----------
+const LO = {
+  google: 'We could not look up your Google listing for this kind of business yet.',
+  reviews: 'We could not look up your Google listing for this kind of business yet.',
+  ai: 'We only run this check for heating and air, plumbing and electrical shops right now.',
+  booking: 'We could not find your website from a real source yet.',
+  category: 'We could not find your Google main category from a real source yet.',
+};
+const leftHtml = (line) => `<b>We left this part out.</b> ${line} We would rather leave it out than guess.`;
+const bodyOf = (call) => { const raw = JSON.parse(call.init.body).raw.replace(/-/g, '+').replace(/_/g, '/'); const msg = Buffer.from(raw, 'base64').toString('utf8'); return Buffer.from(msg.split('\r\n\r\n')[1], 'base64').toString('utf8'); };
+await test('Left out: one section the engine cannot check shows the honest line, is not pending, report is complete', () => {
+  const r = T.renderReport({ ...base, sections: { ...FILLS, booking: { left_out: LO.booking } } });
+  assert.equal(r.complete, true); assert.deepEqual(r.pending, []);
+  assert.ok(r.html.includes(leftHtml(LO.booking)), 'honest line shown word for word');
+  assert.equal((r.html.match(/We left this part out\./g) || []).length, 1, 'only that one section');
+  assert.doesNotMatch(r.html, /Pending check/);
+  assert.doesNotMatch(r.html, /out of 10/, 'no booking score is made up');
+  assert.match(r.html, /4\.4 out of 5/, 'the other sections still show');
+  assert.match(r.html, /Built from your real Google listing and a few quick checks\./, 'lead unchanged when Google was checked');
+  assert.doesNotMatch(visible(r.html), DASH); assert.doesNotMatch(r.html, EMOJI);
+});
+await test('Left out: a blank or non-text left_out is ignored (section stays pending, never an empty honest line)', () => {
+  for (const bad of ['', '   ', 5, null, true]) {
+    const r = T.renderReport({ ...base, sections: { ...FILLS, booking: { left_out: bad } } });
+    assert.equal(r.complete, false, JSON.stringify(bad)); assert.deepEqual(r.pending, ['4 Booking test']);
+    assert.doesNotMatch(r.html, /We left this part out/);
+  }
+});
+await test('All sections fill: no left-out text, lead, fixes and email are the same as before', () => {
+  const rec = { ...base, sections: FILLS };
+  const r = T.renderReport(rec);
+  assert.equal(r.complete, true); assert.doesNotMatch(r.html, /left this part out|class="leftout"/);
+  assert.match(r.html, /<p class="lead">Smyrna TN\. Built from your real Google listing and a few quick checks\. It is yours to keep\.<\/p>/);
+  assert.match(T.ownerEmail({}, { ...rec, token: 'a'.repeat(48) }).text, /\nIt is built from your real Google listing and a few quick checks, and it ends with three fixes you can make yourself\.\n/);
+  assert.equal(T.pickFixes(rec).length, 3);
+});
+await test('Google left out: no "set up your Google profile" fix, no "no Google profile" review line, lead and email do not claim a listing', () => {
+  const rec = { ...base, sections: { ...FILLS, google: { left_out: LO.google }, reviews: { left_out: LO.reviews } } };
+  const r = T.renderReport(rec);
+  assert.equal(r.complete, true);
+  assert.doesNotMatch(r.html, /Set up your free Google Business Profile|No Google profile yet|could not find a Google Business Profile/);
+  assert.ok(r.html.includes(leftHtml(LO.google)));
+  assert.doesNotMatch(r.html, /real Google listing/);
+  assert.match(r.html, /<p class="lead">Smyrna TN\. Built from a few quick checks\. It is yours to keep\.<\/p>/);
+  const m = T.ownerEmail({}, { ...rec, token: 'a'.repeat(48) });
+  assert.doesNotMatch(m.text, /real Google listing/); assert.match(m.text, /It is built from a few quick checks, and it ends with three fixes/);
+  // Google left out but reviews NOT given: the review section stays pending (no guessed "no profile" line)
+  const r2 = T.renderReport({ ...base, sections: { ...FILLS, google: { left_out: LO.google }, reviews: undefined } });
+  assert.deepEqual(r2.pending, ['2 Newest review']);
+});
+await test('Every section left out ("Something else"): no lookup call, complete, honest everywhere, and with LIVE on it is HELD for a person (never emailed), with one watch-list alert', async () => {
+  const f = sendFetch();
+  const shop = { ...REAL, trade: 'Something else', business_name: 'Test Couch Shop' };
+  const env = { KV: kv(), STATUS_KEY: KEY, LOOKUP_URL: 'https://lookup.test/', LOOKUP_KEY: 'lk', ...GMAIL, LIVE: 'on', _f: f };
+  const j = await (await T.submit(post(shop), env, at('2026-11-17T10:30:00-06:00'))).json();
+  assert.equal(j.saved, true);
+  await T.tick(env, at('2026-11-17T10:45:00-06:00'), f);
+  const rec = () => JSON.parse(env.KV.m.get('req:' + j.id));
+  assert.equal(f.calls.length, 0, 'no lookup call for a trade with no search (was a 400)'); assert.equal(rec().lookup_error || '', '');
+  for (const [section, line] of Object.entries(LO)) await call(env, '/api/free-report/fill', { id: j.id, k: KEY, section, data: { left_out: line } });
+  assert.equal(rec().complete, true); assert.deepEqual(rec().pending, []);
+  const html = env.KV.m.get('rep:' + j.id);
+  assert.equal((html.match(/We left this part out\./g) || []).length, 5);
+  assert.doesNotMatch(html, /Pending check|real Google listing|Set up your free Google Business Profile|out of 10|out of 5/);
+  assert.match(html, /We could not check these parts this time, so each one says that plainly\./);
+  assert.doesNotMatch(html, /your kind of business yet/);
+  assert.equal((html.match(/<ol class="plainlist"><li>/g) || []).length, 1, 'three general fixes still shown');
+  assert.match(html, /Start your free 30 days/);
+  const h = rec().hash;
+  await mark(env, j.id, 1, 'checker-a', 'pass', h);
+  const r = await (await mark(env, j.id, 2, 'checker-b', 'pass', h)).json();
+  assert.equal(r.sent, false, 'an all-left-out report is never emailed by itself');
+  assert.equal(r.blocked, 'every section was left out: held for a person, not emailed');
+  assert.deepEqual(f.calls.map((c) => c.url), [], 'no token call, no send call');
+  assert.equal(rec().status, 'checked'); assert.ok(env.KV.m.has('open:' + j.id), 'request stays open (goes overdue if nobody acts)');
+  const alerts = () => [...env.KV.m.entries()].filter(([k, v]) => k.startsWith('watch:') && v.includes('Free report held for a person'));
+  assert.equal(alerts().length, 1, 'one watch-list alert');
+  await T.tick(env, at('2026-11-17T11:15:00-06:00'), f); await T.tick(env, at('2026-11-17T11:30:00-06:00'), f);
+  assert.equal(f.calls.length, 0, 'still nothing sent on later runs'); assert.equal(alerts().length, 1, 'no repeat alert');
+  // The email text itself (if a person sends it by hand) still never claims a Google listing.
+  const body = T.ownerEmail({}, rec()).text;
+  assert.doesNotMatch(body, /real Google listing/);
+  assert.match(body, /We could not check the parts of this report this time, so it says that plainly instead of guessing/);
+  assert.doesNotMatch(body, /your kind of business yet/);
+  assert.doesNotMatch(body, DASH); assert.doesNotMatch(body, EMOJI); assert.doesNotMatch(body, /\bAI\b|guarantee|rank #|more jobs|more calls/i);
+});
+await test('No Google profile found (has_google_profile false) or Google not filled: lead and email never say "real Google listing"', () => {
+  const noProf = { ...base, sections: { ...FILLS, google: { has_google_profile: false } } };
+  const r = T.renderReport(noProf);
+  assert.match(r.html, /could not find a Google Business Profile/);
+  assert.doesNotMatch(r.html, /real Google listing/);
+  assert.match(r.html, /<p class="lead">Smyrna TN\. Built from a few quick checks\. It is yours to keep\.<\/p>/);
+  const m = T.ownerEmail({}, { ...noProf, token: 'a'.repeat(48) });
+  assert.doesNotMatch(m.text, /real Google listing/); assert.match(m.text, /\nIt is built from a few quick checks, and it ends with three fixes you can make yourself\.\n/);
+  for (const g of [undefined, {}, { has_google_profile: 'yes' }, { has_google_profile: 1 }]) {
+    const rec = { ...base, sections: { ...FILLS, google: g } };
+    assert.doesNotMatch(T.renderReport(rec).html, /real Google listing/, JSON.stringify(g));
+    assert.doesNotMatch(T.ownerEmail({}, { ...rec, token: 'a'.repeat(48) }).text, /real Google listing/, JSON.stringify(g));
+  }
+  assert.match(T.renderReport({ ...base, sections: FILLS }).html, /Built from your real Google listing/, 'a found profile still says so');
+});
+await test('Left-out sections with LIVE off: two passes, status checked, nothing sent, no outside call', async () => {
+  const f = sendFetch();
+  const { env, id, rec } = await ready({ ...GMAIL, _f: f });
+  await call(env, '/api/free-report/fill', { id, k: KEY, section: 'booking', data: { left_out: LO.booking } });
+  await call(env, '/api/free-report/fill', { id, k: KEY, section: 'category', data: { left_out: LO.category } });
+  assert.equal(rec().complete, true);
+  const h = rec().hash;
+  await mark(env, id, 1, 'checker-a', 'pass', h);
+  const r = await (await mark(env, id, 2, 'checker-b', 'pass', h)).json();
+  assert.equal(r.sent, false); assert.match(r.blocked, /LIVE is off/);
+  await T.tick(env, at('2026-11-17T11:15:00-06:00'), f);
+  assert.equal(f.calls.length, 0); assert.equal(rec().status, 'checked'); assert.ok(env.KV.m.has('open:' + id));
+});
+await test('Review list tells the engine this worker shows left-out sections; a real trade still calls the lookup', async () => {
+  const { env } = await ready();
+  const w = (await (await call(env, '/api/free-report/review?k=' + KEY)).json()).waiting[0];
+  assert.equal(w.left_out_ok, true);
+  const f = fakeFetch(FIX);
+  const env2 = { KV: kv(), STATUS_KEY: KEY, LOOKUP_URL: 'https://lookup.test/', LOOKUP_KEY: 'lk' };
+  await T.submit(post(REAL), env2, at('2026-11-17T10:30:00-06:00'));
+  await T.tick(env2, at('2026-11-17T10:45:00-06:00'), f);
+  assert.ok(f.calls.some((c) => c.url === 'https://lookup.test/'), 'heating and air still looks up');
+});
+
+// ---------- Dec 23 (0004): left-out wording and order ----------
+const SELF_Q = 'You can run this one yourself in under a minute: ask ChatGPT "Who is the best heating and air company in Smyrna TN?" and see if your shop comes up.';
+const NEAR = 'We could not finish this part in time for your report.';
+const secOf = (html, title) => { const i = html.indexOf(title); assert.ok(i > 0, title); return html.slice(i, html.indexOf('</section>', i)); };
+const headings = (html) => [...html.matchAll(/<h2><span class="num">\d+<\/span>([^<]+)<\/h2>/g)].map((m) => m[1]);
+await test('0004: ChatGPT section left out never says "We ask both the question" or "rather leave it out than guess", and gives the exact question plainly', () => {
+  for (const line of [SELF_Q, LO.ai]) {
+    const r = T.renderReport({ ...base, sections: { ...FILLS, ai: { left_out: line } } });
+    assert.equal(r.complete, true);
+    const s3 = secOf(r.html, 'The ChatGPT and Gemini 2-minute test');
+    assert.doesNotMatch(s3, /We ask both/); assert.doesNotMatch(s3, /rather leave it out than guess/);
+    assert.match(s3, /We left this part out\./, 'checker 2 (freefill page_vs_data) still finds the left-out marker');
+    assert.ok(visible(s3).includes(line.replace(/"/g, '&quot;').slice(0, 40)), 'engine line shown word for word');
+    if (line === SELF_Q) assert.match(s3, /Here is the exact question to ask ChatGPT yourself\./);
+    else assert.doesNotMatch(s3, /exact question/, 'no question promised when the engine did not give one');
+    assert.doesNotMatch(visible(s3), DASH);
+  }
+  // A filled ChatGPT section is unchanged.
+  const full = T.renderReport({ ...base, sections: FILLS }).html;
+  assert.match(secOf(full, 'The ChatGPT and Gemini 2-minute test'), /We ask both the question your best customer would ask/);
+  // Other left-out sections keep their wording.
+  assert.ok(T.renderReport({ ...base, sections: { ...FILLS, booking: { left_out: LO.booking } } }).html.includes(leftHtml(LO.booking)));
+});
+await test('0004: a Google part we could not read never says "in time" (fill saves a plain line; page, saved data and review list agree)', async () => {
+  const { env, id, rec } = await ready();
+  for (const sec of ['google', 'reviews', 'category']) await call(env, '/api/free-report/fill', { id, k: KEY, section: sec, data: { left_out: NEAR, why: 'x', source: 'engine_left_out' } });
+  await call(env, '/api/free-report/fill', { id, k: KEY, section: 'booking', data: { left_out: NEAR } });
+  const r = rec(), html = env.KV.m.get('rep:' + id);
+  assert.equal(r.complete, true);
+  for (const sec of ['google', 'reviews', 'category']) {
+    assert.equal(r.sections[sec].left_out, T.GOOGLE_LEFT_LINE[sec]); assert.equal(r.sections[sec].source, 'engine_left_out', 'other fields kept');
+    assert.ok(html.includes(T.GOOGLE_LEFT_LINE[sec]));
+  }
+  for (const title of ['What we found on Google', 'Your newest review, and whether it got a reply', 'Your Google main category and the big job you want'])
+    assert.doesNotMatch(secOf(html, title), /in time|later|soon/i, title);
+  assert.equal(r.sections.booking.left_out, NEAR, 'non-Google parts unchanged');
+  const w = (await (await call(env, '/api/free-report/review?k=' + KEY)).json()).waiting[0];
+  assert.equal(w.sections.google.left_out, T.GOOGLE_LEFT_LINE.google, 'the engine reads the same line it will find on the page');
+  assert.deepEqual(T.plainLeftOut('google', { left_out: LO.google }), { left_out: LO.google }, 'a line without "in time" is kept');
+  assert.deepEqual(T.plainLeftOut('google', { has_google_profile: true }), { has_google_profile: true });
+});
+await test('0004: sections with real content come first, left-out sections after (trade order kept inside each group)', () => {
+  const r = T.renderReport({ ...base, sections: { ...FILLS, google: { left_out: LO.google }, reviews: { left_out: LO.reviews }, ai: { left_out: SELF_Q } } });
+  const h = headings(r.html);
+  const iLast = Math.max(h.indexOf('Booking test from a phone'), h.indexOf('Your Google main category and the big job you want'));
+  for (const t of ['What we found on Google', 'Your newest review, and whether it got a reply', 'The ChatGPT and Gemini 2-minute test']) assert.ok(h.indexOf(t) > iLast, t + ' after the real ones');
+  assert.ok(h.indexOf('What we found on Google') < h.indexOf('Your newest review, and whether it got a reply'), 'trade order kept among left-out');
+  // No left-out: same order as before (TOP_ORDER), for every trade kind.
+  for (const trade of ['Heating and air', 'Plumbing', 'Electrical', 'Something else']) {
+    const a = headings(T.renderReport({ ...base, trade, sections: FILLS }).html).slice(0, 5);
+    const titles = { google: 'What we found on Google', reviews: 'Your newest review, and whether it got a reply', ai: 'The ChatGPT and Gemini 2-minute test', booking: 'Booking test from a phone', category: 'Your Google main category and the big job you want' };
+    assert.deepEqual(a, T.TOP_ORDER[T.tradeKind({ ...base, trade })].map((k) => titles[k]), trade);
+  }
+  // Numbers still run 1, 2, 3 ... in page order.
+  assert.deepEqual([...r.html.matchAll(/<span class="num">(\d+)<\/span>/g)].map((m) => +m[1]), headings(r.html).map((_, i) => i + 1));
+});
+
+await test('0005: booking section says the real number of fixes (One fix: / Two fixes: / Three fixes:), none when there are none', () => {
+  const all = ['Put the phone number at the top.', 'Make the quote button bigger.', 'Say the towns you serve near the top.', 'A fourth one is never shown.'];
+  for (const [n, head] of [[1, 'One fix:'], [2, 'Two fixes:'], [3, 'Three fixes:'], [4, 'Three fixes:']]) {
+    const s4 = secOf(T.renderReport({ ...base, sections: { ...FILLS, booking: { score: 6, fixes: all.slice(0, n) } } }).html, 'Booking test from a phone');
+    assert.ok(s4.includes(`<p>${head}</p>`), n + ' -> ' + head);
+    assert.equal((s4.match(/<li>/g) || []).length, Math.min(n, 3), n + ' items');
+    for (const w of ['One fix:', 'Two fixes:', 'Three fixes:'].filter((x) => x !== head)) assert.ok(!s4.includes(w), n + ' not ' + w);
+  }
+  const none = secOf(T.renderReport({ ...base, sections: { ...FILLS, booking: { score: 6, fixes: [] } } }).html, 'Booking test from a phone');
+  assert.doesNotMatch(none, /fix(es)?:/); assert.match(none, /out of 10/);
+});
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

@@ -1,0 +1,4 @@
+{
+ "_about": "B5 (Dec 23 2026): one entry per NEW paid Booked Out client who needs their private Booked Out app page (getbookedoutsolutions.com/app/<token>/, served by the bookedout-clientapp worker). Public-safe: id, kind and business name ONLY (no emails, phones, owner names, money or results; the repo may be public). python3 tools/make_app_records.py builds clients/app/<id>.record.json, the starter record the desk saves with POST /api/app/desk/record (adding the owner's email from the private roster at save time, never here). The worker makes the private link; it is never written in this repo. id = the engine client_id from his sign-up record (lowercase letters, digits, dashes). kind = trade | therapy | own.",
+ "clients": []
+}

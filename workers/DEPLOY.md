@@ -176,6 +176,13 @@ Package pages (price-*, first-shop-*, *-what-you-get), welcome.html and start pa
 `clients/start.json`) list the app as an included extra with this exact line: "Your Booked Out app for your phone and
 computer: see everything we're doing for your business in one tap. No app store download needed."
 
+New paid client's app page (B5, Dec 23 2026): add `{ "id": "<engine client_id>", "kind": "trade|therapy|own",
+"business_name": "<business name>" }` to `clients/app.json` (nothing else: the tool refuses any other field), run
+`python3 tools/make_app_records.py`, merge, then the desk saves `clients/app/<id>.record.json` with
+`POST /api/app/desk/record` adding the owner's email from the private roster at save time. Open the returned link: it must
+show the business name. Then the link goes into the ENGINE file `data/client_record_links.json` (never into this repo), which
+lets the Day 30 close carry it. Tests: `python3 tools/test_make_app_records.py`, `node workers/test-clientapp-starter.mjs`.
+
 Phone notifications (web push) are a TODO stub in the service worker; email is the alert for now.
 
 Tests (no network; KV and Durable Objects are emulated in memory by `workers/clientapp-devserver.mjs`):
