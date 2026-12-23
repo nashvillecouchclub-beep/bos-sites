@@ -611,7 +611,7 @@ await test('Google left out: no "set up your Google profile" fix, no "no Google 
   const r2 = T.renderReport({ ...base, sections: { ...FILLS, google: { left_out: LO.google }, reviews: undefined } });
   assert.deepEqual(r2.pending, ['2 Newest review']);
 });
-await test('Every section left out ("Something else"): no lookup call, complete, honest everywhere, and with LIVE on it IS emailed with the plain all-left-out line', async () => {
+await test('Every section left out ("Something else"): no lookup call, complete, honest everywhere, and with LIVE on it is HELD for a person (never emailed), with one watch-list alert', async () => {
   const f = sendFetch();
   const shop = { ...REAL, trade: 'Something else', business_name: 'Test Couch Shop' };
   const env = { KV: kv(), STATUS_KEY: KEY, LOOKUP_URL: 'https://lookup.test/', LOOKUP_KEY: 'lk', ...GMAIL, LIVE: 'on', _f: f };
@@ -632,9 +632,16 @@ await test('Every section left out ("Something else"): no lookup call, complete,
   const h = rec().hash;
   await mark(env, j.id, 1, 'checker-a', 'pass', h);
   const r = await (await mark(env, j.id, 2, 'checker-b', 'pass', h)).json();
-  assert.equal(r.sent, true, 'current behavior: an all-left-out report is sent after both checks');
-  assert.deepEqual(f.calls.map((c) => c.url), ['https://oauth2.googleapis.com/token', 'https://gmail.googleapis.com/gmail/v1/users/me/messages/send']);
-  const body = bodyOf(f.calls[1]);
+  assert.equal(r.sent, false, 'an all-left-out report is never emailed by itself');
+  assert.equal(r.blocked, 'every section was left out: held for a person, not emailed');
+  assert.deepEqual(f.calls.map((c) => c.url), [], 'no token call, no send call');
+  assert.equal(rec().status, 'checked'); assert.ok(env.KV.m.has('open:' + j.id), 'request stays open (goes overdue if nobody acts)');
+  const alerts = () => [...env.KV.m.entries()].filter(([k, v]) => k.startsWith('watch:') && v.includes('Free report held for a person'));
+  assert.equal(alerts().length, 1, 'one watch-list alert');
+  await T.tick(env, at('2026-11-17T11:15:00-06:00'), f); await T.tick(env, at('2026-11-17T11:30:00-06:00'), f);
+  assert.equal(f.calls.length, 0, 'still nothing sent on later runs'); assert.equal(alerts().length, 1, 'no repeat alert');
+  // The email text itself (if a person sends it by hand) still never claims a Google listing.
+  const body = T.ownerEmail({}, rec()).text;
   assert.doesNotMatch(body, /real Google listing/);
   assert.match(body, /We could not check the parts of this report this time, so it says that plainly instead of guessing/);
   assert.doesNotMatch(body, /your kind of business yet/);

@@ -298,8 +298,11 @@ function sendBlock(env, rec) {
   if (!c1.agent || !c2.agent || c1.agent === c2.agent) return 'the two checks must come from two different agents';
   if (c1.hash !== rec.hash || c2.hash !== rec.hash) return 'report changed after it was checked';
   if (!validate({ ...rec, consent: rec.consent }).ok) return 'contact details no longer valid';
+  if (builtFrom(rec) === 'none') return ALL_LEFT_OUT;
   return '';
 }
+// Dec 22 9:33 pm: a report with every section left out is never emailed by itself; a person looks at it first.
+const ALL_LEFT_OUT = 'every section was left out: held for a person, not emailed';
 async function deliverToOwner(env, rec, f) {
   const why = sendBlock(env, rec);
   if (why) return { sent: false, blocked: true, reason: why };
@@ -740,6 +743,7 @@ async function trySend(env, rec, now, f) {
   if (r.blocked) {
     if (rec.send_blocked === r.reason) return { changed: false, log: '' };
     rec.send_blocked = r.reason;
+    if (r.reason === ALL_LEFT_OUT) await sendAlert(env, `Free report held for a person: ${rec.business_name}`, alertText(rec, 'Both checks passed, but every section of this report was left out, so it was NOT emailed. A person decides: fill real sections (both checks again), or write to the owner by hand.'), f, 'problem', rec.id);
     return { changed: true, log: 'blocked' };
   }
   rec.send_fails = (rec.send_fails || 0) + 1;
