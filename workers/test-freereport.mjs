@@ -561,5 +561,123 @@ await test('One visitor can send 10 requests a day; others and visitors with no 
   for (let i = 0; i < 25; i++) { const r = from(i, '198.51.100.' + i); r.headers.set('cf-connecting-ip', '2a06:98c0:3600::103'); assert.equal((await T.submit(r, env3, now)).status, 200); }
 });
 
+// ---------- Dec 22: a section the engine cannot check for real is LEFT OUT with an honest line ----------
+const LO = {
+  google: 'We could not look up your Google listing for this kind of business yet.',
+  reviews: 'We could not look up your Google listing for this kind of business yet.',
+  ai: 'We only run this check for heating and air, plumbing and electrical shops right now.',
+  booking: 'We could not find your website from a real source yet.',
+  category: 'We could not find your Google main category from a real source yet.',
+};
+const leftHtml = (line) => `<b>We left this part out.</b> ${line} We would rather leave it out than guess.`;
+const bodyOf = (call) => { const raw = JSON.parse(call.init.body).raw.replace(/-/g, '+').replace(/_/g, '/'); const msg = Buffer.from(raw, 'base64').toString('utf8'); return Buffer.from(msg.split('\r\n\r\n')[1], 'base64').toString('utf8'); };
+await test('Left out: one section the engine cannot check shows the honest line, is not pending, report is complete', () => {
+  const r = T.renderReport({ ...base, sections: { ...FILLS, booking: { left_out: LO.booking } } });
+  assert.equal(r.complete, true); assert.deepEqual(r.pending, []);
+  assert.ok(r.html.includes(leftHtml(LO.booking)), 'honest line shown word for word');
+  assert.equal((r.html.match(/We left this part out\./g) || []).length, 1, 'only that one section');
+  assert.doesNotMatch(r.html, /Pending check/);
+  assert.doesNotMatch(r.html, /out of 10/, 'no booking score is made up');
+  assert.match(r.html, /4\.4 out of 5/, 'the other sections still show');
+  assert.match(r.html, /Built from your real Google listing and a few quick checks\./, 'lead unchanged when Google was checked');
+  assert.doesNotMatch(visible(r.html), DASH); assert.doesNotMatch(r.html, EMOJI);
+});
+await test('Left out: a blank or non-text left_out is ignored (section stays pending, never an empty honest line)', () => {
+  for (const bad of ['', '   ', 5, null, true]) {
+    const r = T.renderReport({ ...base, sections: { ...FILLS, booking: { left_out: bad } } });
+    assert.equal(r.complete, false, JSON.stringify(bad)); assert.deepEqual(r.pending, ['4 Booking test']);
+    assert.doesNotMatch(r.html, /We left this part out/);
+  }
+});
+await test('All sections fill: no left-out text, lead, fixes and email are the same as before', () => {
+  const rec = { ...base, sections: FILLS };
+  const r = T.renderReport(rec);
+  assert.equal(r.complete, true); assert.doesNotMatch(r.html, /left this part out|class="leftout"/);
+  assert.match(r.html, /<p class="lead">Smyrna TN\. Built from your real Google listing and a few quick checks\. It is yours to keep\.<\/p>/);
+  assert.match(T.ownerEmail({}, { ...rec, token: 'a'.repeat(48) }).text, /\nIt is built from your real Google listing and a few quick checks, and it ends with three fixes you can make yourself\.\n/);
+  assert.equal(T.pickFixes(rec).length, 3);
+});
+await test('Google left out: no "set up your Google profile" fix, no "no Google profile" review line, lead and email do not claim a listing', () => {
+  const rec = { ...base, sections: { ...FILLS, google: { left_out: LO.google }, reviews: { left_out: LO.reviews } } };
+  const r = T.renderReport(rec);
+  assert.equal(r.complete, true);
+  assert.doesNotMatch(r.html, /Set up your free Google Business Profile|No Google profile yet|could not find a Google Business Profile/);
+  assert.ok(r.html.includes(leftHtml(LO.google)));
+  assert.doesNotMatch(r.html, /real Google listing/);
+  assert.match(r.html, /<p class="lead">Smyrna TN\. Built from a few quick checks\. It is yours to keep\.<\/p>/);
+  const m = T.ownerEmail({}, { ...rec, token: 'a'.repeat(48) });
+  assert.doesNotMatch(m.text, /real Google listing/); assert.match(m.text, /It is built from a few quick checks, and it ends with three fixes/);
+  // Google left out but reviews NOT given: the review section stays pending (no guessed "no profile" line)
+  const r2 = T.renderReport({ ...base, sections: { ...FILLS, google: { left_out: LO.google }, reviews: undefined } });
+  assert.deepEqual(r2.pending, ['2 Newest review']);
+});
+await test('Every section left out ("Something else"): no lookup call, complete, honest everywhere, and with LIVE on it IS emailed with the plain all-left-out line', async () => {
+  const f = sendFetch();
+  const shop = { ...REAL, trade: 'Something else', business_name: 'Test Couch Shop' };
+  const env = { KV: kv(), STATUS_KEY: KEY, LOOKUP_URL: 'https://lookup.test/', LOOKUP_KEY: 'lk', ...GMAIL, LIVE: 'on', _f: f };
+  const j = await (await T.submit(post(shop), env, at('2026-11-17T10:30:00-06:00'))).json();
+  assert.equal(j.saved, true);
+  await T.tick(env, at('2026-11-17T10:45:00-06:00'), f);
+  const rec = () => JSON.parse(env.KV.m.get('req:' + j.id));
+  assert.equal(f.calls.length, 0, 'no lookup call for a trade with no search (was a 400)'); assert.equal(rec().lookup_error || '', '');
+  for (const [section, line] of Object.entries(LO)) await call(env, '/api/free-report/fill', { id: j.id, k: KEY, section, data: { left_out: line } });
+  assert.equal(rec().complete, true); assert.deepEqual(rec().pending, []);
+  const html = env.KV.m.get('rep:' + j.id);
+  assert.equal((html.match(/We left this part out\./g) || []).length, 5);
+  assert.doesNotMatch(html, /Pending check|real Google listing|Set up your free Google Business Profile|out of 10|out of 5/);
+  assert.match(html, /We could not check these parts this time, so each one says that plainly\./);
+  assert.doesNotMatch(html, /your kind of business yet/);
+  assert.equal((html.match(/<ol class="plainlist"><li>/g) || []).length, 1, 'three general fixes still shown');
+  assert.match(html, /Start your free 30 days/);
+  const h = rec().hash;
+  await mark(env, j.id, 1, 'checker-a', 'pass', h);
+  const r = await (await mark(env, j.id, 2, 'checker-b', 'pass', h)).json();
+  assert.equal(r.sent, true, 'current behavior: an all-left-out report is sent after both checks');
+  assert.deepEqual(f.calls.map((c) => c.url), ['https://oauth2.googleapis.com/token', 'https://gmail.googleapis.com/gmail/v1/users/me/messages/send']);
+  const body = bodyOf(f.calls[1]);
+  assert.doesNotMatch(body, /real Google listing/);
+  assert.match(body, /We could not check the parts of this report this time, so it says that plainly instead of guessing/);
+  assert.doesNotMatch(body, /your kind of business yet/);
+  assert.doesNotMatch(body, DASH); assert.doesNotMatch(body, EMOJI); assert.doesNotMatch(body, /\bAI\b|guarantee|rank #|more jobs|more calls/i);
+});
+await test('No Google profile found (has_google_profile false) or Google not filled: lead and email never say "real Google listing"', () => {
+  const noProf = { ...base, sections: { ...FILLS, google: { has_google_profile: false } } };
+  const r = T.renderReport(noProf);
+  assert.match(r.html, /could not find a Google Business Profile/);
+  assert.doesNotMatch(r.html, /real Google listing/);
+  assert.match(r.html, /<p class="lead">Smyrna TN\. Built from a few quick checks\. It is yours to keep\.<\/p>/);
+  const m = T.ownerEmail({}, { ...noProf, token: 'a'.repeat(48) });
+  assert.doesNotMatch(m.text, /real Google listing/); assert.match(m.text, /\nIt is built from a few quick checks, and it ends with three fixes you can make yourself\.\n/);
+  for (const g of [undefined, {}, { has_google_profile: 'yes' }, { has_google_profile: 1 }]) {
+    const rec = { ...base, sections: { ...FILLS, google: g } };
+    assert.doesNotMatch(T.renderReport(rec).html, /real Google listing/, JSON.stringify(g));
+    assert.doesNotMatch(T.ownerEmail({}, { ...rec, token: 'a'.repeat(48) }).text, /real Google listing/, JSON.stringify(g));
+  }
+  assert.match(T.renderReport({ ...base, sections: FILLS }).html, /Built from your real Google listing/, 'a found profile still says so');
+});
+await test('Left-out sections with LIVE off: two passes, status checked, nothing sent, no outside call', async () => {
+  const f = sendFetch();
+  const { env, id, rec } = await ready({ ...GMAIL, _f: f });
+  await call(env, '/api/free-report/fill', { id, k: KEY, section: 'booking', data: { left_out: LO.booking } });
+  await call(env, '/api/free-report/fill', { id, k: KEY, section: 'category', data: { left_out: LO.category } });
+  assert.equal(rec().complete, true);
+  const h = rec().hash;
+  await mark(env, id, 1, 'checker-a', 'pass', h);
+  const r = await (await mark(env, id, 2, 'checker-b', 'pass', h)).json();
+  assert.equal(r.sent, false); assert.match(r.blocked, /LIVE is off/);
+  await T.tick(env, at('2026-11-17T11:15:00-06:00'), f);
+  assert.equal(f.calls.length, 0); assert.equal(rec().status, 'checked'); assert.ok(env.KV.m.has('open:' + id));
+});
+await test('Review list tells the engine this worker shows left-out sections; a real trade still calls the lookup', async () => {
+  const { env } = await ready();
+  const w = (await (await call(env, '/api/free-report/review?k=' + KEY)).json()).waiting[0];
+  assert.equal(w.left_out_ok, true);
+  const f = fakeFetch(FIX);
+  const env2 = { KV: kv(), STATUS_KEY: KEY, LOOKUP_URL: 'https://lookup.test/', LOOKUP_KEY: 'lk' };
+  await T.submit(post(REAL), env2, at('2026-11-17T10:30:00-06:00'));
+  await T.tick(env2, at('2026-11-17T10:45:00-06:00'), f);
+  assert.ok(f.calls.some((c) => c.url === 'https://lookup.test/'), 'heating and air still looks up');
+});
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

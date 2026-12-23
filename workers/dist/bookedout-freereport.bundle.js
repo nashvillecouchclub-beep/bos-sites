@@ -870,6 +870,25 @@ const FROM = 'Rickey Hallor <rickey@getbookedoutsolutions.com>';
 
 // The one email that goes to the owner: a short plain note with the link to his report.
 // Visitor text rules apply (no long dashes, no emojis); it never promises jobs, calls or rank.
+// Dec 22 8:33 pm: the lead line and the email never claim a Google listing (or any check) that was left out.
+const isLeftOut = (x) => !!(x && typeof x.left_out === 'string' && x.left_out.trim());
+function builtFrom(rec) {
+  const s = (rec && rec.sections) || {};
+  if (['google', 'reviews', 'ai', 'booking', 'category'].every((k) => isLeftOut(s[k]))) return 'none';
+  // Only a Google profile we actually found counts; left out, not found, or not filled yet = no Google claim.
+  const g = s.google;
+  return g && !isLeftOut(g) && g.has_google_profile === true ? 'google' : 'nogoogle';
+}
+const BUILT_EMAIL = {
+  google: 'It is built from your real Google listing and a few quick checks, and it ends with three fixes you can make yourself.',
+  nogoogle: 'It is built from a few quick checks, and it ends with three fixes you can make yourself.',
+  none: 'We could not check the parts of this report this time, so it says that plainly instead of guessing, and it ends with three fixes you can make yourself.',
+};
+const BUILT_LEAD = {
+  google: 'Built from your real Google listing and a few quick checks. It is yours to keep.',
+  nogoogle: 'Built from a few quick checks. It is yours to keep.',
+  none: 'We could not check these parts this time, so each one says that plainly. It is yours to keep.',
+};
 function ownerEmail(env, rec) {
   const link = `${SITE}/r/${rec.token}/`;
   const subject = plain(`Your free report for ${rec.business_name}`).replace(/[\r\n]+/g, ' ');
@@ -879,7 +898,7 @@ function ownerEmail(env, rec) {
     `Here's the free report you asked for on ${plain(rec.business_name)}:`,
     link,
     '',
-    'It is built from your real Google listing and a few quick checks, and it ends with three fixes you can make yourself.',
+    BUILT_EMAIL[builtFrom(rec)],
     '',
     'Questions? Just reply to this email.',
     '',
@@ -1204,7 +1223,7 @@ function renderReport(rec) {
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><title>Your free report | Booked Out Solutions</title><style>${CSS}</style></head><body><main>`
     + `<p class="brand">Booked Out Solutions</p><p class="kicker">Free report, ${esc(day)}</p>`
     + `<h1>Your free report for ${t(rec.business_name)}</h1>`
-    + `<p class="lead">${t(rec.town)}. Built from your real Google listing and a few quick checks. It is yours to keep.</p>`
+    + `<p class="lead">${t(rec.town)}. ${BUILT_LEAD[builtFrom(rec)]}</p>`
     + `<p class="honest">${HONEST_LINE}</p>`   // fixed text, no user data; raw so it reads verbatim in the source
     + parts.join('')
     + `<footer><p>Questions? Reply to the email this came in, or write to <a href="mailto:hello@getbookedoutsolutions.com">hello@getbookedoutsolutions.com</a>.</p><p>Booked Out Solutions, Smyrna, Tennessee</p></footer>`
