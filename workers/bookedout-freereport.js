@@ -442,6 +442,24 @@ const HONEST_LINE = "We can't promise rankings or jobs. Here's exactly what we f
 
 // Dec 22 6:35 pm fix round: a section the engine could not check for real is LEFT OUT with an honest line (never guessed).
 const LEFT = (x) => (x && typeof x.left_out === 'string' && x.left_out.trim()) ? `<p class="leftout"><b>We left this part out.</b> ${t(x.left_out)} We would rather leave it out than guess.</p>` : '';
+// Dec 23 (0004): the ChatGPT/Gemini section, when left out, does not claim we asked anything and does not add the
+// "rather leave it out than guess" tail; when the engine gave the owner the question (no-cost engine, freefill.py
+// self_check_line), the intro says so plainly.
+const LEFT_PLAIN = (x) => (x && typeof x.left_out === 'string' && x.left_out.trim()) ? `<p class="leftout"><b>We left this part out.</b> ${t(x.left_out)}</p>` : '';
+const AI_SUB = '<p class="sub">More people now ask ChatGPT or Gemini who to call. We ask both the question your best customer would ask, and check if you come up.</p>';
+const AI_SUB_LEFT = (x) => '<p class="sub">More people now ask ChatGPT or Gemini who to call.'
+  + (/ask ChatGPT "/.test(x.left_out) ? ' Here is the exact question to ask ChatGPT yourself.' : '') + '</p>';
+// Dec 23 (0004): a Google part we could not read never says "in time" (no promise of later data). The fill endpoint saves
+// the plain line below instead, so the saved data, the page and checker 2's page-vs-data test all show the same words.
+const GOOGLE_LEFT_LINE = {
+  google: 'We could not read your Google listing for this report, so we did not check it.',
+  reviews: 'We could not read your Google reviews for this report, so we did not check them.',
+  category: 'We could not read your Google main category for this report, so we did not check it.',
+};
+function plainLeftOut(section, data) {
+  if (!GOOGLE_LEFT_LINE[section] || !data || typeof data.left_out !== 'string' || !/\bin time\b/i.test(data.left_out)) return data;
+  return { ...data, left_out: GOOGLE_LEFT_LINE[section] };
+}
 const PENDING = '<p class="pending"><b>Pending check.</b> We are finishing this part now. It will be filled in before we send your report.</p>';
 
 // Returns {html, pending:[section names], complete}
@@ -498,12 +516,12 @@ function renderReport(rec) {
 
   // 3 ChatGPT and Gemini
   let b3 = '';
-  if (LEFT(ai)) { b3 = LEFT(ai); }
+  if (LEFT(ai)) { b3 = LEFT_PLAIN(ai); }
   else if (ai && ai.chatgpt && ai.gemini) {
     const line = (name, x) => `<li><b>${name}:</b> ${x.named ? 'you were on the list' : 'you were not on the list'}${x.correct === false ? ', and some of what it said about you was wrong' : ''}.${x.note ? ' ' + t(x.note) : ''}</li>`;
     b3 = (ai.question ? `<p>We asked both: "${t(ai.question)}"</p>` : '') + `<ul class="plainlist">${line('ChatGPT', ai.chatgpt)}${line('Gemini', ai.gemini)}</ul>`;
   } else { b3 = PENDING; pending.push('3 ChatGPT and Gemini test'); }
-  hold('ai')('The ChatGPT and Gemini 2-minute test', '<p class="sub">More people now ask ChatGPT or Gemini who to call. We ask both the question your best customer would ask, and check if you come up.</p>' + b3);
+  hold('ai')('The ChatGPT and Gemini 2-minute test', (LEFT(ai) ? AI_SUB_LEFT(ai) : AI_SUB) + b3);
 
   // 4 booking test
   let b4 = '';
@@ -523,7 +541,9 @@ function renderReport(rec) {
       + (ct.note ? `<p>${t(ct.note)}</p>` : '');
   } else { b5 = PENDING; pending.push('5 Main category'); }
   hold('category')('Your Google main category and the big job you want', b5);
-  for (const k of TOP_ORDER[tradeKind(rec)]) sec(...found[k]);
+  // Dec 23 (0004): sections with real content first, left-out sections after (each group keeps the order for this trade).
+  const order = TOP_ORDER[tradeKind(rec)], isLeft = (k) => !!LEFT(s[k]);
+  for (const k of [...order.filter((k) => !isLeft(k)), ...order.filter(isLeft)]) sec(...found[k]);
 
   // 6 budget (only when the owner told us a range)
   const bl = budgetLine(rec.revenue);
@@ -943,7 +963,7 @@ async function fill(req, env) {
   if (!ID.test(String(b.id || '')) || !FILL.includes(b.section) || !b.data || typeof b.data !== 'object') return json({ ok: false, error: 'bad fill' }, 400);
   const rec = await getJ(env, 'req:' + b.id);
   if (!rec) return json({ ok: false, error: 'not found' }, 404);
-  rec.sections[b.section] = b.data;
+  rec.sections[b.section] = plainLeftOut(b.section, b.data);
   const r = await saveReport(env, rec);
   await putJ(env, 'req:' + rec.id, rec, KEEP);
   return json({ ok: true, id: rec.id, complete: r.complete, pending: r.pending });
@@ -1003,7 +1023,7 @@ export default {
   },
   // for workers/test-freereport.mjs (plain node, no network)
   _t: { validate, businessClock, federalHolidays, isBusinessDay, local, fromLocal, chicagoText, isLive, deliverToOwner,
-    sendAlert, isTestRequest, plain, ownerEmail, mime, sendMail, sendBlock, check, review, trySend, sha, budgetLine, renderReport, tradeKind, TOP_ORDER, HONEST_LINE, submit, build, tick, TRADES, REVENUE,
+    sendAlert, isTestRequest, plain, ownerEmail, mime, sendMail, sendBlock, check, review, trySend, sha, budgetLine, renderReport, tradeKind, TOP_ORDER, plainLeftOut, GOOGLE_LEFT_LINE, HONEST_LINE, submit, build, tick, TRADES, REVENUE,
     fuTick, followup, startFollowups, fuHelpers, gmailThread, allowed, pickFixes },
 };
 

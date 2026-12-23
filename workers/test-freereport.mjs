@@ -686,5 +686,62 @@ await test('Review list tells the engine this worker shows left-out sections; a 
   assert.ok(f.calls.some((c) => c.url === 'https://lookup.test/'), 'heating and air still looks up');
 });
 
+// ---------- Dec 23 (0004): left-out wording and order ----------
+const SELF_Q = 'You can run this one yourself in under a minute: ask ChatGPT "Who is the best heating and air company in Smyrna TN?" and see if your shop comes up.';
+const NEAR = 'We could not finish this part in time for your report.';
+const secOf = (html, title) => { const i = html.indexOf(title); assert.ok(i > 0, title); return html.slice(i, html.indexOf('</section>', i)); };
+const headings = (html) => [...html.matchAll(/<h2><span class="num">\d+<\/span>([^<]+)<\/h2>/g)].map((m) => m[1]);
+await test('0004: ChatGPT section left out never says "We ask both the question" or "rather leave it out than guess", and gives the exact question plainly', () => {
+  for (const line of [SELF_Q, LO.ai]) {
+    const r = T.renderReport({ ...base, sections: { ...FILLS, ai: { left_out: line } } });
+    assert.equal(r.complete, true);
+    const s3 = secOf(r.html, 'The ChatGPT and Gemini 2-minute test');
+    assert.doesNotMatch(s3, /We ask both/); assert.doesNotMatch(s3, /rather leave it out than guess/);
+    assert.match(s3, /We left this part out\./, 'checker 2 (freefill page_vs_data) still finds the left-out marker');
+    assert.ok(visible(s3).includes(line.replace(/"/g, '&quot;').slice(0, 40)), 'engine line shown word for word');
+    if (line === SELF_Q) assert.match(s3, /Here is the exact question to ask ChatGPT yourself\./);
+    else assert.doesNotMatch(s3, /exact question/, 'no question promised when the engine did not give one');
+    assert.doesNotMatch(visible(s3), DASH);
+  }
+  // A filled ChatGPT section is unchanged.
+  const full = T.renderReport({ ...base, sections: FILLS }).html;
+  assert.match(secOf(full, 'The ChatGPT and Gemini 2-minute test'), /We ask both the question your best customer would ask/);
+  // Other left-out sections keep their wording.
+  assert.ok(T.renderReport({ ...base, sections: { ...FILLS, booking: { left_out: LO.booking } } }).html.includes(leftHtml(LO.booking)));
+});
+await test('0004: a Google part we could not read never says "in time" (fill saves a plain line; page, saved data and review list agree)', async () => {
+  const { env, id, rec } = await ready();
+  for (const sec of ['google', 'reviews', 'category']) await call(env, '/api/free-report/fill', { id, k: KEY, section: sec, data: { left_out: NEAR, why: 'x', source: 'engine_left_out' } });
+  await call(env, '/api/free-report/fill', { id, k: KEY, section: 'booking', data: { left_out: NEAR } });
+  const r = rec(), html = env.KV.m.get('rep:' + id);
+  assert.equal(r.complete, true);
+  for (const sec of ['google', 'reviews', 'category']) {
+    assert.equal(r.sections[sec].left_out, T.GOOGLE_LEFT_LINE[sec]); assert.equal(r.sections[sec].source, 'engine_left_out', 'other fields kept');
+    assert.ok(html.includes(T.GOOGLE_LEFT_LINE[sec]));
+  }
+  for (const title of ['What we found on Google', 'Your newest review, and whether it got a reply', 'Your Google main category and the big job you want'])
+    assert.doesNotMatch(secOf(html, title), /in time|later|soon/i, title);
+  assert.equal(r.sections.booking.left_out, NEAR, 'non-Google parts unchanged');
+  const w = (await (await call(env, '/api/free-report/review?k=' + KEY)).json()).waiting[0];
+  assert.equal(w.sections.google.left_out, T.GOOGLE_LEFT_LINE.google, 'the engine reads the same line it will find on the page');
+  assert.deepEqual(T.plainLeftOut('google', { left_out: LO.google }), { left_out: LO.google }, 'a line without "in time" is kept');
+  assert.deepEqual(T.plainLeftOut('google', { has_google_profile: true }), { has_google_profile: true });
+});
+await test('0004: sections with real content come first, left-out sections after (trade order kept inside each group)', () => {
+  const r = T.renderReport({ ...base, sections: { ...FILLS, google: { left_out: LO.google }, reviews: { left_out: LO.reviews }, ai: { left_out: SELF_Q } } });
+  const h = headings(r.html);
+  const iLast = Math.max(h.indexOf('Booking test from a phone'), h.indexOf('Your Google main category and the big job you want'));
+  for (const t of ['What we found on Google', 'Your newest review, and whether it got a reply', 'The ChatGPT and Gemini 2-minute test']) assert.ok(h.indexOf(t) > iLast, t + ' after the real ones');
+  assert.ok(h.indexOf('What we found on Google') < h.indexOf('Your newest review, and whether it got a reply'), 'trade order kept among left-out');
+  // No left-out: same order as before (TOP_ORDER), for every trade kind.
+  for (const trade of ['Heating and air', 'Plumbing', 'Electrical', 'Something else']) {
+    const a = headings(T.renderReport({ ...base, trade, sections: FILLS }).html).slice(0, 5);
+    const titles = { google: 'What we found on Google', reviews: 'Your newest review, and whether it got a reply', ai: 'The ChatGPT and Gemini 2-minute test', booking: 'Booking test from a phone', category: 'Your Google main category and the big job you want' };
+    assert.deepEqual(a, T.TOP_ORDER[T.tradeKind({ ...base, trade })].map((k) => titles[k]), trade);
+  }
+  // Numbers still run 1, 2, 3 ... in page order.
+  assert.deepEqual([...r.html.matchAll(/<span class="num">(\d+)<\/span>/g)].map((m) => +m[1]), headings(r.html).map((_, i) => i + 1));
+});
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
