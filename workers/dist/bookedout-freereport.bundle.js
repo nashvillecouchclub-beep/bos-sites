@@ -1014,6 +1014,7 @@ function townState(town) {
 async function lookup(env, rec, f) {
   if (!env.LOOKUP_URL || !env.LOOKUP_KEY || isTestRequest(rec)) return null;
   const ts = townState(rec.town), kw = (TRADES[rec.trade] || {}).kw || '';
+  if (!kw) return null;   // Dec 22 fix round: 'Something else' has no search; the lookup only answered 400 (no call, no cost)
   const call = async (body) => {
     const r = await out(env, env.LOOKUP_URL, { method: 'POST', headers: { 'content-type': 'application/json', 'x-lookup-key': env.LOOKUP_KEY }, body: JSON.stringify(body) }, f);
     if (!r.ok) throw new Error('lookup ' + r.status);
@@ -1061,7 +1062,7 @@ function budgetLine(revenue) {
 
 function pickFixes(rec) {
   const s = rec.sections || {}, g = s.google, rv = s.reviews, bk = s.booking, ct = s.category, ai = s.ai, out = [];
-  if (g && !g.has_google_profile) out.push('Set up your free Google Business Profile with your real address or service area, hours and phone number. Without it, you do not show on the Google map.');
+  if (g && !LEFT(g) && !g.has_google_profile) out.push('Set up your free Google Business Profile with your real address or service area, hours and phone number. Without it, you do not show on the Google map.');
   if (g && g.has_google_profile && g.top3 && g.top3.length && g.review_count != null) {
     const avg = Math.round(g.top3.reduce((a, x) => a + (+x.review_count || 0), 0) / g.top3.length);
     if (avg > g.review_count) out.push(`Ask every happy customer for a Google review the day the job is done. The top 3 near you average ${avg} reviews; you have ${g.review_count}.`);
@@ -1103,6 +1104,8 @@ const TOP_ORDER = {
 // B6 (Rickey approved wording, Dec 13). Shown once, just above the first section.
 const HONEST_LINE = "We can't promise rankings or jobs. Here's exactly what we found and what we'd fix.";
 
+// Dec 22 6:35 pm fix round: a section the engine could not check for real is LEFT OUT with an honest line (never guessed).
+const LEFT = (x) => (x && typeof x.left_out === 'string' && x.left_out.trim()) ? `<p class="leftout"><b>We left this part out.</b> ${t(x.left_out)} We would rather leave it out than guess.</p>` : '';
 const PENDING = '<p class="pending"><b>Pending check.</b> We are finishing this part now. It will be filled in before we send your report.</p>';
 
 // Returns {html, pending:[section names], complete}
@@ -1118,6 +1121,7 @@ function renderReport(rec) {
   // 1 Google
   let b1 = '';
   if (!g) { b1 = PENDING; pending.push('1 Google'); }
+  else if (LEFT(g)) { b1 = LEFT(g); }
   else if (!g.has_google_profile) {
     b1 = `<p>We could not find a Google Business Profile for ${t(rec.business_name)} in ${t(rec.town)}. Without one, you do not show on the Google map at all, so there is no place to report yet. The good news: it is free to set up, and fix 1 below shows how.</p>`;
   } else {
@@ -1146,7 +1150,8 @@ function renderReport(rec) {
 
   // 2 newest review
   let b2 = '';
-  if (g && !g.has_google_profile) b2 = '<p>No Google profile yet, so there are no Google reviews to check.</p>';
+  if (LEFT(rv)) b2 = LEFT(rv);
+  else if (g && !LEFT(g) && !g.has_google_profile) b2 = '<p>No Google profile yet, so there are no Google reviews to check.</p>';
   else if (rv && rv.newest_review) {
     const r = rv.newest_review, txt = plain(r.text || '').slice(0, 280);
     b2 = `<blockquote>${r.rating != null ? `<b>${t(r.rating)} stars.</b> ` : ''}${txt ? '"' + esc(txt) + (plain(r.text || '').length > 280 ? '..."' : '"') : '(No words, stars only.)'}${r.date ? ` <span class="when">${t(r.date)}</span>` : ''}</blockquote>`
@@ -1157,7 +1162,8 @@ function renderReport(rec) {
 
   // 3 ChatGPT and Gemini
   let b3 = '';
-  if (ai && ai.chatgpt && ai.gemini) {
+  if (LEFT(ai)) { b3 = LEFT(ai); }
+  else if (ai && ai.chatgpt && ai.gemini) {
     const line = (name, x) => `<li><b>${name}:</b> ${x.named ? 'you were on the list' : 'you were not on the list'}${x.correct === false ? ', and some of what it said about you was wrong' : ''}.${x.note ? ' ' + t(x.note) : ''}</li>`;
     b3 = (ai.question ? `<p>We asked both: "${t(ai.question)}"</p>` : '') + `<ul class="plainlist">${line('ChatGPT', ai.chatgpt)}${line('Gemini', ai.gemini)}</ul>`;
   } else { b3 = PENDING; pending.push('3 ChatGPT and Gemini test'); }
@@ -1165,7 +1171,8 @@ function renderReport(rec) {
 
   // 4 booking test
   let b4 = '';
-  if (bk && bk.score != null) {
+  if (LEFT(bk)) { b4 = LEFT(bk); }
+  else if (bk && bk.score != null) {
     const fx = (bk.fixes || []).slice(0, 3).map((x) => `<li>${t(x)}</li>`).join('');
     b4 = `<p class="score"><b>${t(Math.max(0, Math.min(10, +bk.score)))}</b> out of 10</p>${fx ? `<p>Three fixes:</p><ol class="plainlist">${fx}</ol>` : ''}`;
   } else { b4 = PENDING; pending.push('4 Booking test'); }
@@ -1173,7 +1180,8 @@ function renderReport(rec) {
 
   // 5 main category
   let b5 = '';
-  if (ct && ct.main_category) {
+  if (LEFT(ct)) { b5 = LEFT(ct); }
+  else if (ct && ct.main_category) {
     b5 = `<div class="rows"><div><span>Your Google main category</span><b>${t(ct.main_category)}</b></div>${ct.big_job ? `<div><span>The big-ticket job you want</span><b>${t(ct.big_job)}</b></div>` : ''}</div>`
       + (ct.match === false ? '<p>These do not match. Google leans on your main category to decide which searches to show you for.</p>' : '<p>These match. Good.</p>')
       + (ct.note ? `<p>${t(ct.note)}</p>` : '');
@@ -1415,7 +1423,7 @@ function reviewItem(r) {
   return { id: r.id, status: r.status, test: !!r.test, first_name: r.first_name, business_name: r.business_name, email: r.email,
     town: r.town, trade: r.trade, revenue: r.revenue || '', note: r.note || '', big_shop: !!r.big_shop,
     received: r.received, due: r.due, due_text: chicagoText(r.due), complete: !!r.complete, pending: r.pending || [],
-    report: `${SITE}/r/${r.token}/`, hash: r.hash || '', sections: r.sections || {}, lookup_error: r.lookup_error || '',
+    report: `${SITE}/r/${r.token}/`, hash: r.hash || '', sections: r.sections || {}, lookup_error: r.lookup_error || '', left_out_ok: true,
     checks: { 1: c['1'] || null, 2: c['2'] || null },
     needs: !r.complete ? 'fill pending sections first' : !(c['1'] && c['1'].result === 'pass' && c['1'].hash === r.hash) ? 'checker 1'
       : !(c['2'] && c['2'].result === 'pass' && c['2'].hash === r.hash) ? 'checker 2' : 'send' };
