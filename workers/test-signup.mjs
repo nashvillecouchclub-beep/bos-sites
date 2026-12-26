@@ -153,7 +153,7 @@ await test('intake page shows the fields, prefill, csrf, honeypot; Booked Out br
 
 await test('field list matches the engine onboarding.INTAKE_FIELDS (names, max_len, required)', async () => {
   const engine = [['shop',120,1],['owner_first',40,1],['email',120,1],['phone',20,1],['answer_hours',80,1],['service_area_zips',400,1],['services',600,1],
-    ['never_offer',400,0],['emergency_number',20,0],['avg_job',12,0],['big_ticket_line',12,0],['who_decides',80,1],['who_calls_back',80,1],['calendar_shared',5,0],['software',60,0]];
+    ['never_offer',400,0],['emergency_number',20,0],['avg_job',12,0],['big_ticket_line',12,0],['who_decides',80,1],['who_calls_back',80,1],['calendar_shared',5,0],['software',60,0],['his_problem',160,0],['his_problem_cost',160,0]];
   assert.deepEqual(W.INTAKE_FIELDS.map((f) => [f.name, f.max_len, f.required ? 1 : 0]), engine);
 });
 
@@ -179,7 +179,7 @@ await test('submit: csrf checked, validation like validate_intake, then stored f
   assert.equal(f.subscription_id, 'sub_FAKE1'); assert.equal(f.token_sha, sha(TOKEN)); assert.equal(f.csrf, CSRF);
   assert.equal(f.plan, 'monthly'); assert.equal(f.payahead, null); assert.equal(f.form.shop, 'Smith Heating (FAKE)');
   assert.equal(f.form.never_offer, '', 'every engine field present');
-  assert.equal(Object.keys(f.form).length, 15);
+  assert.equal(Object.keys(f.form).length, 17);
   assert.ok(!JSON.stringify(f).includes(TOKEN), 'raw token not in the pull');
   // dead now
   assert.equal((await get(env, '/intake/' + TOKEN)).status, 404);
@@ -309,6 +309,17 @@ await test('a used or closed token hash never reopens (check2 MUST, Dec 7)', asy
   assert.equal(fresh.status, 200, 'a new token can still open a link');
 });
 
+await test('his own words: two optional boxes, kept word for word; blank still sends (Dec 26)', async () => {
+  const env = mk(); await open(env);
+  const page = await (await get(env, '/intake/' + TOKEN)).text();
+  assert.match(page, /name="his_problem" type="text" maxlength="160" value="">/); assert.match(page, /name="his_problem_cost" type="text" maxlength="160" value="">/);
+  assert.equal((await post(env, TOKEN, { ...GOOD, csrf: CSRF, his_problem: "I don\u2019t get to my quotes", his_problem_cost: 'about 3 jobs a month' })).status, 200);
+  const f = JSON.parse(await env.KV.get('form:sub_FAKE1')).form;
+  assert.equal(f.his_problem, 'I don\u2019t get to my quotes'); assert.equal(f.his_problem_cost, 'about 3 jobs a month');
+  const e2 = mk(); await open(e2); assert.equal((await post(e2, TOKEN, { ...GOOD, csrf: CSRF })).status, 200);
+  assert.equal(JSON.parse(await e2.KV.get('form:sub_FAKE1')).form.his_problem, '');
+  const e3 = mk(); await open(e3); assert.equal((await post(e3, TOKEN, { ...GOOD, csrf: CSRF, his_problem: 'x'.repeat(161) })).status, 400);
+});
 await test('nothing in this worker calls out (no Square call, no charge)', async () => {
   assert.equal(fetches, 0);
   const src = fs.readFileSync(new URL('./bookedout-signup.js', import.meta.url), 'utf8');

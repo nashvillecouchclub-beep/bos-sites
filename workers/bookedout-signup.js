@@ -49,6 +49,9 @@ export const INTAKE_FIELDS = [ // = booked_out/onboarding.py INTAKE_FIELDS (name
   { name: 'who_calls_back', max_len: 80, required: true, label: 'Who calls customers back' },
   { name: 'calendar_shared', max_len: 5, required: false, label: 'Will you share your work calendar with us?', choice: ['yes', 'no'] },
   { name: 'software', max_len: 60, required: false, label: 'Software you use for jobs or quotes' },
+  // Dec 26 2026 (Rickey yes): his own words, used only in his own Day 30 email. Optional.
+  { name: 'his_problem', max_len: 160, required: false, label: 'What problem do you most want fixed?', hint: 'One sentence, in your own words. For example: my quotes go quiet and I never have time to follow up' },
+  { name: 'his_problem_cost', max_len: 160, required: false, label: 'What does that problem cost you?', hint: 'Your best guess is fine. For example: about 3 jobs a month' },
 ];
 export const RATE_PER_IP_HOUR = 10;              // INTAKE_SPEC rate_limit_per_ip_per_hour
 export const STOP = { CANCELED: 'canceled', DEACTIVATED: 'canceled', PAUSED: 'paused' }; // = signups.STOP_STATUSES
