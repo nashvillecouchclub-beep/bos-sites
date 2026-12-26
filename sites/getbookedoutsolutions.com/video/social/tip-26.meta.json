@@ -1,0 +1,102 @@
+{
+ "brand": "booked-out",
+ "seconds": 25.96,
+ "frames": 779,
+ "fps": 30,
+ "w": 1080,
+ "h": 1920,
+ "fonts_loaded": true,
+ "captions_burned": true,
+ "captions_note": "no voice-over; every word is on screen, timed for reading",
+ "ends_with_cta": true,
+ "cta_url": "getbookedoutsolutions.com/newsletter",
+ "music": "original, made in code (drive)",
+ "shows_person_as_real": false,
+ "ai_person": false,
+ "target_seconds": [
+  15,
+  30
+ ],
+ "comment_prompt": "Where do your best jobs come from?",
+ "safe_zone": {
+  "zone": {
+   "x0": 120,
+   "x1": 900,
+   "y0": 270,
+   "y1": 1150
+  },
+  "extent": {
+   "x0": 120,
+   "y0": 286,
+   "x1": 900,
+   "y1": 1137
+  },
+  "ok": true,
+  "outside": [],
+  "frames_checked": 779,
+  "fit_scale": [
+   1,
+   1,
+   1,
+   1,
+   1,
+   1,
+   0.96
+  ]
+ },
+ "beats": [
+  {
+   "kind": "hook",
+   "t0": 0.0,
+   "t1": 3.52,
+   "text": "Where do your best jobs really come from?",
+   "kicker": "CALL TRACKING"
+  },
+  {
+   "kind": "step",
+   "t0": 3.52,
+   "t1": 7.35,
+   "n": 1,
+   "big": "Ask every caller",
+   "small": "\u201cHow did you hear about us?\u201d"
+  },
+  {
+   "kind": "step",
+   "t0": 7.35,
+   "t1": 10.88,
+   "n": 2,
+   "big": "Write it down",
+   "small": "Same short list, every call"
+  },
+  {
+   "kind": "step",
+   "t0": 10.88,
+   "t1": 14.4,
+   "n": 3,
+   "big": "Count it monthly",
+   "small": "And note which ones booked"
+  },
+  {
+   "kind": "example",
+   "t0": 14.4,
+   "t1": 18.83,
+   "text": "One or two sources usually bring most of the good jobs.",
+   "label": "WHAT YOU\u2019LL SEE"
+  },
+  {
+   "kind": "comment",
+   "t0": 18.83,
+   "t1": 22.36,
+   "ask": "Where do your best jobs come from?",
+   "answers": "GOOGLE|REFERRALS|REPEAT|ADS"
+  },
+  {
+   "kind": "cta",
+   "t0": 22.36,
+   "t1": 25.96,
+   "line1": "Get one free tip like this every week",
+   "line2": "The Booked Out Brief",
+   "url": "getbookedoutsolutions.com/newsletter"
+  }
+ ]
+}

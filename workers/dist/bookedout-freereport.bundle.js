@@ -765,6 +765,7 @@ function validate(b) {
     note: s('note', 5000), revenue: s('revenue', 40),
     consent: b && (b.consent === true || b.consent === 'yes' || b.consent === 'on'),
     page: s('page', 120),
+    niche: (s('niche', 40).toLowerCase().match(/^[a-z]+(-[a-z]+){1,3}$/) || [''])[0],   // Dec 7 r3: the niche landing page slug, if any
   };
   const e = {};
   if (c.first_name.length < 1 || c.first_name.length > 60) e.first_name = 'Please add your first name.';
@@ -869,6 +870,25 @@ const FROM = 'Rickey Hallor <rickey@getbookedoutsolutions.com>';
 
 // The one email that goes to the owner: a short plain note with the link to his report.
 // Visitor text rules apply (no long dashes, no emojis); it never promises jobs, calls or rank.
+// Dec 22 8:33 pm: the lead line and the email never claim a Google listing (or any check) that was left out.
+const isLeftOut = (x) => !!(x && typeof x.left_out === 'string' && x.left_out.trim());
+function builtFrom(rec) {
+  const s = (rec && rec.sections) || {};
+  if (['google', 'reviews', 'ai', 'booking', 'category'].every((k) => isLeftOut(s[k]))) return 'none';
+  // Only a Google profile we actually found counts; left out, not found, or not filled yet = no Google claim.
+  const g = s.google;
+  return g && !isLeftOut(g) && g.has_google_profile === true ? 'google' : 'nogoogle';
+}
+const BUILT_EMAIL = {
+  google: 'It is built from your real Google listing and a few quick checks, and it ends with three fixes you can make yourself.',
+  nogoogle: 'It is built from a few quick checks, and it ends with three fixes you can make yourself.',
+  none: 'We could not check the parts of this report this time, so it says that plainly instead of guessing, and it ends with three fixes you can make yourself.',
+};
+const BUILT_LEAD = {
+  google: 'Built from your real Google listing and a few quick checks. It is yours to keep.',
+  nogoogle: 'Built from a few quick checks. It is yours to keep.',
+  none: 'We could not check these parts this time, so each one says that plainly. It is yours to keep.',
+};
 function ownerEmail(env, rec) {
   const link = `${SITE}/r/${rec.token}/`;
   const subject = plain(`Your free report for ${rec.business_name}`).replace(/[\r\n]+/g, ' ');
@@ -878,7 +898,7 @@ function ownerEmail(env, rec) {
     `Here's the free report you asked for on ${plain(rec.business_name)}:`,
     link,
     '',
-    'It is built from your real Google listing and a few quick checks, and it ends with three fixes you can make yourself.',
+    BUILT_EMAIL[builtFrom(rec)],
     '',
     'Questions? Just reply to this email.',
     '',
@@ -964,8 +984,11 @@ function sendBlock(env, rec) {
   if (!c1.agent || !c2.agent || c1.agent === c2.agent) return 'the two checks must come from two different agents';
   if (c1.hash !== rec.hash || c2.hash !== rec.hash) return 'report changed after it was checked';
   if (!validate({ ...rec, consent: rec.consent }).ok) return 'contact details no longer valid';
+  if (builtFrom(rec) === 'none') return ALL_LEFT_OUT;
   return '';
 }
+// Dec 22 9:33 pm: a report with every section left out is never emailed by itself; a person looks at it first.
+const ALL_LEFT_OUT = 'every section was left out: held for a person, not emailed';
 async function deliverToOwner(env, rec, f) {
   const why = sendBlock(env, rec);
   if (why) return { sent: false, blocked: true, reason: why };
@@ -1013,6 +1036,7 @@ function townState(town) {
 async function lookup(env, rec, f) {
   if (!env.LOOKUP_URL || !env.LOOKUP_KEY || isTestRequest(rec)) return null;
   const ts = townState(rec.town), kw = (TRADES[rec.trade] || {}).kw || '';
+  if (!kw) return null;   // Dec 22 fix round: 'Something else' has no search; the lookup only answered 400 (no call, no cost)
   const call = async (body) => {
     const r = await out(env, env.LOOKUP_URL, { method: 'POST', headers: { 'content-type': 'application/json', 'x-lookup-key': env.LOOKUP_KEY }, body: JSON.stringify(body) }, f);
     if (!r.ok) throw new Error('lookup ' + r.status);
@@ -1055,12 +1079,12 @@ function budgetLine(revenue) {
   if (!lo) x = `up to about ${money(hi * 0.08 / 12)} a month`;
   else if (!hi) x = `about ${money(lo * 0.06 / 12)} a month or more`;
   else x = `about ${money(lo * 0.06 / 12)} to ${money(hi * 0.08 / 12)} a month`;
-  return `Shops your size spend 6 to 8% of revenue to grow; for you that's ${x}. Core is $997.`;
+  return `Shops your size spend 6 to 8% of revenue to grow; for you that's ${x}. Core is $497 every 30 days.`;
 }
 
 function pickFixes(rec) {
   const s = rec.sections || {}, g = s.google, rv = s.reviews, bk = s.booking, ct = s.category, ai = s.ai, out = [];
-  if (g && !g.has_google_profile) out.push('Set up your free Google Business Profile with your real address or service area, hours and phone number. Without it, you do not show on the Google map.');
+  if (g && !LEFT(g) && !g.has_google_profile) out.push('Set up your free Google Business Profile with your real address or service area, hours and phone number. Without it, you do not show on the Google map.');
   if (g && g.has_google_profile && g.top3 && g.top3.length && g.review_count != null) {
     const avg = Math.round(g.top3.reduce((a, x) => a + (+x.review_count || 0), 0) / g.top3.length);
     if (avg > g.review_count) out.push(`Ask every happy customer for a Google review the day the job is done. The top 3 near you average ${avg} reviews; you have ${g.review_count}.`);
@@ -1078,6 +1102,50 @@ function pickFixes(rec) {
   return out.slice(0, 3);
 }
 
+// B7 (Rickey approved, Dec 13): the top section order depends on the kind of trade. Only the ORDER changes.
+// DEMAND trades (the call comes when something breaks): Google profile and reviews first.
+// VISUAL trades (the customer shops with their eyes): the website check first.
+// Anything else (or not known) keeps the old order. Matched on the form trade and the niche page slug.
+const DEMAND_TRADES = ['heating and air', 'hvac', 'heating', 'cooling', 'plumbing', 'plumber', 'electrical', 'electrician', 'roofing', 'roofer', 'storm',
+  'water damage', 'restoration', 'locksmith', 'towing', 'garage door', 'pest'];
+const VISUAL_TRADES = ['cabinets', 'cabinet', 'windows', 'doors', 'pools', 'pool', 'landscaping', 'remodeling', 'remodel', 'painting', 'painter',
+  'decks', 'deck', 'fencing', 'fence', 'flooring', 'countertops', 'countertop'];
+function tradeKind(rec) {
+  const has = (list, x) => { x = String(x || '').toLowerCase().replace(/[-_&]+/g, ' ').replace(/\s+/g, ' ').trim(); return !!x && list.some((w) => new RegExp('\\b' + w + '\\b').test(x)); };
+  const trade = String((rec && rec.trade) || ''), niche = String((rec && rec.niche) || '');   // demand is checked first, so plumbing-repipe-remodel stays demand
+  if (has(DEMAND_TRADES, trade) || has(DEMAND_TRADES, niche)) return 'demand';
+  if (has(VISUAL_TRADES, trade) || has(VISUAL_TRADES, niche)) return 'visual';
+  return 'unknown';
+}
+// The 5 found sections by key. demand: Google, newest review first; visual: the website (booking) check first.
+const TOP_ORDER = {
+  unknown: ['google', 'reviews', 'ai', 'booking', 'category'],
+  demand: ['google', 'reviews', 'booking', 'ai', 'category'],
+  visual: ['booking', 'google', 'reviews', 'ai', 'category'],
+};
+// B6 (Rickey approved wording, Dec 13). Shown once, just above the first section.
+const HONEST_LINE = "We can't promise rankings or jobs. Here's exactly what we found and what we'd fix.";
+
+// Dec 22 6:35 pm fix round: a section the engine could not check for real is LEFT OUT with an honest line (never guessed).
+const LEFT = (x) => (x && typeof x.left_out === 'string' && x.left_out.trim()) ? `<p class="leftout"><b>We left this part out.</b> ${t(x.left_out)} We would rather leave it out than guess.</p>` : '';
+// Dec 23 (0004): the ChatGPT/Gemini section, when left out, does not claim we asked anything and does not add the
+// "rather leave it out than guess" tail; when the engine gave the owner the question (no-cost engine, freefill.py
+// self_check_line), the intro says so plainly.
+const LEFT_PLAIN = (x) => (x && typeof x.left_out === 'string' && x.left_out.trim()) ? `<p class="leftout"><b>We left this part out.</b> ${t(x.left_out)}</p>` : '';
+const AI_SUB = '<p class="sub">More people now ask ChatGPT or Gemini who to call. We ask both the question your best customer would ask, and check if you come up.</p>';
+const AI_SUB_LEFT = (x) => '<p class="sub">More people now ask ChatGPT or Gemini who to call.'
+  + (/ask ChatGPT "/.test(x.left_out) ? ' Here is the exact question to ask ChatGPT yourself.' : '') + '</p>';
+// Dec 23 (0004): a Google part we could not read never says "in time" (no promise of later data). The fill endpoint saves
+// the plain line below instead, so the saved data, the page and checker 2's page-vs-data test all show the same words.
+const GOOGLE_LEFT_LINE = {
+  google: 'We could not read your Google listing for this report, so we did not check it.',
+  reviews: 'We could not read your Google reviews for this report, so we did not check them.',
+  category: 'We could not read your Google main category for this report, so we did not check it.',
+};
+function plainLeftOut(section, data) {
+  if (!GOOGLE_LEFT_LINE[section] || !data || typeof data.left_out !== 'string' || !/\bin time\b/i.test(data.left_out)) return data;
+  return { ...data, left_out: GOOGLE_LEFT_LINE[section] };
+}
 const PENDING = '<p class="pending"><b>Pending check.</b> We are finishing this part now. It will be filled in before we send your report.</p>';
 
 // Returns {html, pending:[section names], complete}
@@ -1086,11 +1154,14 @@ function renderReport(rec) {
   const trade = TRADES[rec.trade] || TRADES['Something else'];
   const pending = [], parts = [];
   let n = 0;
+  const found = {};   // B7: the 5 found sections are built first, then shown in the order for this trade
+  const hold = (key) => (title, body) => { found[key] = [title, body]; };
   const sec = (title, body) => { n++; parts.push(`<section class="rsec"><h2><span class="num">${n}</span>${esc(title)}</h2>${body}</section>`); };
 
   // 1 Google
   let b1 = '';
   if (!g) { b1 = PENDING; pending.push('1 Google'); }
+  else if (LEFT(g)) { b1 = LEFT(g); }
   else if (!g.has_google_profile) {
     b1 = `<p>We could not find a Google Business Profile for ${t(rec.business_name)} in ${t(rec.town)}. Without one, you do not show on the Google map at all, so there is no place to report yet. The good news: it is free to set up, and fix 1 below shows how.</p>`;
   } else {
@@ -1115,43 +1186,52 @@ function renderReport(rec) {
       }
     }
   }
-  sec('What we found on Google', b1);
+  hold('google')('What we found on Google', b1);
 
   // 2 newest review
   let b2 = '';
-  if (g && !g.has_google_profile) b2 = '<p>No Google profile yet, so there are no Google reviews to check.</p>';
+  if (LEFT(rv)) b2 = LEFT(rv);
+  else if (g && !LEFT(g) && !g.has_google_profile) b2 = '<p>No Google profile yet, so there are no Google reviews to check.</p>';
   else if (rv && rv.newest_review) {
     const r = rv.newest_review, txt = plain(r.text || '').slice(0, 280);
     b2 = `<blockquote>${r.rating != null ? `<b>${t(r.rating)} stars.</b> ` : ''}${txt ? '"' + esc(txt) + (plain(r.text || '').length > 280 ? '..."' : '"') : '(No words, stars only.)'}${r.date ? ` <span class="when">${t(r.date)}</span>` : ''}</blockquote>`
       + (rv.owner_reply_on_newest ? '<p><b>Did it get a reply from you?</b> Yes. Nice work. Keep replying to every review.</p>'
         : '<p><b>Did it get a reply from you?</b> Not yet. A short, kind reply within a day shows the next customer that you care.</p>');
   } else { b2 = PENDING; pending.push('2 Newest review'); }
-  sec('Your newest review, and whether it got a reply', b2);
+  hold('reviews')('Your newest review, and whether it got a reply', b2);
 
   // 3 ChatGPT and Gemini
   let b3 = '';
-  if (ai && ai.chatgpt && ai.gemini) {
+  if (LEFT(ai)) { b3 = LEFT_PLAIN(ai); }
+  else if (ai && ai.chatgpt && ai.gemini) {
     const line = (name, x) => `<li><b>${name}:</b> ${x.named ? 'you were on the list' : 'you were not on the list'}${x.correct === false ? ', and some of what it said about you was wrong' : ''}.${x.note ? ' ' + t(x.note) : ''}</li>`;
     b3 = (ai.question ? `<p>We asked both: "${t(ai.question)}"</p>` : '') + `<ul class="plainlist">${line('ChatGPT', ai.chatgpt)}${line('Gemini', ai.gemini)}</ul>`;
   } else { b3 = PENDING; pending.push('3 ChatGPT and Gemini test'); }
-  sec('The ChatGPT and Gemini 2-minute test', '<p class="sub">More people now ask ChatGPT or Gemini who to call. We ask both the question your best customer would ask, and check if you come up.</p>' + b3);
+  hold('ai')('The ChatGPT and Gemini 2-minute test', (LEFT(ai) ? AI_SUB_LEFT(ai) : AI_SUB) + b3);
 
   // 4 booking test
   let b4 = '';
-  if (bk && bk.score != null) {
-    const fx = (bk.fixes || []).slice(0, 3).map((x) => `<li>${t(x)}</li>`).join('');
-    b4 = `<p class="score"><b>${t(Math.max(0, Math.min(10, +bk.score)))}</b> out of 10</p>${fx ? `<p>Three fixes:</p><ol class="plainlist">${fx}</ol>` : ''}`;
+  if (LEFT(bk)) { b4 = LEFT(bk); }
+  else if (bk && bk.score != null) {
+    const list = (bk.fixes || []).slice(0, 3), fx = list.map((x) => `<li>${t(x)}</li>`).join('');
+    // Dec 23 (0005): say the real count (was always "Three fixes:").
+    const fxHead = ['', 'One fix:', 'Two fixes:', 'Three fixes:'][list.length];
+    b4 = `<p class="score"><b>${t(Math.max(0, Math.min(10, +bk.score)))}</b> out of 10</p>${fx ? `<p>${fxHead}</p><ol class="plainlist">${fx}</ol>` : ''}`;
   } else { b4 = PENDING; pending.push('4 Booking test'); }
-  sec('Booking test from a phone', '<p class="sub">We open your website on a phone the way a customer would and score how easy it is to ask for a quote. We never send your form.</p>' + b4);
+  hold('booking')('Booking test from a phone', '<p class="sub">We open your website on a phone the way a customer would and score how easy it is to ask for a quote. We never send your form.</p>' + b4);
 
   // 5 main category
   let b5 = '';
-  if (ct && ct.main_category) {
+  if (LEFT(ct)) { b5 = LEFT(ct); }
+  else if (ct && ct.main_category) {
     b5 = `<div class="rows"><div><span>Your Google main category</span><b>${t(ct.main_category)}</b></div>${ct.big_job ? `<div><span>The big-ticket job you want</span><b>${t(ct.big_job)}</b></div>` : ''}</div>`
       + (ct.match === false ? '<p>These do not match. Google leans on your main category to decide which searches to show you for.</p>' : '<p>These match. Good.</p>')
       + (ct.note ? `<p>${t(ct.note)}</p>` : '');
   } else { b5 = PENDING; pending.push('5 Main category'); }
-  sec('Your Google main category and the big job you want', b5);
+  hold('category')('Your Google main category and the big job you want', b5);
+  // Dec 23 (0004): sections with real content first, left-out sections after (each group keeps the order for this trade).
+  const order = TOP_ORDER[tradeKind(rec)], isLeft = (k) => !!LEFT(s[k]);
+  for (const k of [...order.filter((k) => !isLeft(k)), ...order.filter(isLeft)]) sec(...found[k]);
 
   // 6 budget (only when the owner told us a range)
   const bl = budgetLine(rec.revenue);
@@ -1162,13 +1242,14 @@ function renderReport(rec) {
 
   // 8 next step
   const href = `${SITE}/${trade.price}`;
-  sec('One next step', `<p><a class="btn" href="${href}">Start your free 30 days</a></p><p class="sub">Nothing is charged for 30 days. Cancel any time with one reply.</p>`);
+  sec('One next step', `<p><a class="btn" href="${href}">Start your free 30 days</a></p><p class="sub">If you pay every 30 days, nothing is charged for 30 days. Cancel any time with one reply.</p>`);
 
   const day = new Date(rec.received || Date.now()).toLocaleDateString('en-US', { timeZone: TZ, month: 'long', day: 'numeric', year: 'numeric' });
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><title>Your free report | Booked Out Solutions</title><style>${CSS}</style></head><body><main>`
     + `<p class="brand">Booked Out Solutions</p><p class="kicker">Free report, ${esc(day)}</p>`
     + `<h1>Your free report for ${t(rec.business_name)}</h1>`
-    + `<p class="lead">${t(rec.town)}. Built from your real Google listing and a few quick checks. It is yours to keep.</p>`
+    + `<p class="lead">${t(rec.town)}. ${BUILT_LEAD[builtFrom(rec)]}</p>`
+    + `<p class="honest">${HONEST_LINE}</p>`   // fixed text, no user data; raw so it reads verbatim in the source
     + parts.join('')
     + `<footer><p>Questions? Reply to the email this came in, or write to <a href="mailto:hello@getbookedoutsolutions.com">hello@getbookedoutsolutions.com</a>.</p><p>Booked Out Solutions, Smyrna, Tennessee</p></footer>`
     + '</main></body></html>';
@@ -1196,6 +1277,8 @@ const CSS = '@font-face{font-family:"Bricolage";src:url("/fonts/bricolage-grotes
 const getJ = async (env, k) => JSON.parse((await env.KV.get(k)) || 'null');
 const putJ = (env, k, v, ttl) => env.KV.put(k, JSON.stringify(v), ttl ? { expirationTtl: ttl } : undefined);
 const KEEP = 365 * DAY;
+const IP_CAP = 10; // free report requests from one visitor in a day
+const TICK_MAX = 200; // open requests one cron run looks at
 function rand(n) { const a = new Uint8Array(n); crypto.getRandomValues(a); return Array.from(a, (x) => x.toString(16).padStart(2, '0')).join(''); }
 function newId(now) {
   const p = local(now), a = 'abcdefghijklmnopqrstuvwxyz0123456789', r = new Uint8Array(6);
@@ -1215,15 +1298,27 @@ async function submit(req, env, now = new Date()) {
   if (!v.ok) return json({ saved: false, error: 'check fields', errors: v.errors }, 400);
   const c = v.clean;
   if (await env.KV.get('rl:' + c.email)) return json({ saved: false, duplicate: true, error: 'already have it' }, 429);
+  // Dec 22: one visitor can send at most IP_CAP requests a day. The site's front door sends the visitor's own IP in
+  // x-bo-client-ip; only a one-way hash is kept, for a day. No IP seen = no cap, so a real shop is never turned away by it.
+  // Someone calling the worker's own address directly could fake that header, so it only counts when the caller is
+  // Cloudflare itself (2a06:98c0: = a worker calling a worker). Anyone else is counted by their own address.
+  const peer = req.headers.get('cf-connecting-ip') || '', viaDoor = !peer || peer.startsWith('2a06:98c0:');
+  const ip = ((viaDoor && req.headers.get('x-bo-client-ip')) || (viaDoor ? '' : peer)).slice(0, 64);
+  const ipKey = ip ? 'ip:' + await sha('fr|' + ip + '|' + now.toISOString().slice(0, 10)) : '';
+  if (ipKey) {
+    const n = Number(await env.KV.get(ipKey)) || 0;
+    if (n >= IP_CAP) return json({ saved: false, error: 'too many today' }, 429);
+    await env.KV.put(ipKey, String(n + 1), { expirationTtl: 86400 });
+  }
   await env.KV.put('rl:' + c.email, '1', { expirationTtl: 600 });
   const id = newId(now), clock = businessClock(now);
   const rec = { id, token: rand(24), ...c, received: now.toISOString(), start: clock.start.toISOString(), due: clock.due.toISOString(),
     warn: clock.warn.toISOString(), status: 'new', alerts: {}, sections: {}, pending: [], complete: false,
     big_shop: BIG.includes(c.revenue), test: isTestRequest(c) };
   await putJ(env, 'req:' + id, rec, KEEP);
-  await env.KV.put('open:' + id, '1', { expirationTtl: KEEP });
+  await env.KV.put('open:' + id, '1', { expirationTtl: KEEP, metadata: { s: 'new' } });
   await putJ(env, 'lead:' + id, { id, received: rec.received, first_name: c.first_name, business_name: c.business_name, email: c.email,
-    phone: c.phone, trade: c.trade, town: c.town, revenue: c.revenue || '', consent: !!c.consent, page: c.page || '', test: rec.test });
+    phone: c.phone, trade: c.trade, town: c.town, revenue: c.revenue || '', consent: !!c.consent, page: c.page || '', niche: c.niche || '', test: rec.test });
   return json({ saved: true, id });
 }
 
@@ -1279,10 +1374,33 @@ function alertText(rec, why) {
   return lines.filter((x, i, a) => x !== '' || a[i - 1] !== '').join('\n');
 }
 
+// Every open request, all pages of the list (KV gives at most 1,000 a page).
+async function openKeys(env) {
+  const out = []; let cursor;
+  for (let i = 0; i < 10; i++) {
+    const r = await env.KV.list(cursor ? { prefix: 'open:', cursor } : { prefix: 'open:' });
+    out.push(...r.keys);
+    if (r.list_complete !== false || !r.cursor) break;
+    cursor = r.cursor;
+  }
+  return out;
+}
+// Dec 22: which open requests this run looks at. With TICK_MAX or fewer it is all of them. With more, requests that are
+// still new come first (oldest first), then the rest take turns by the clock, so a pile of old or junk requests can never
+// stop a real one from being built or from getting its due-time alert.
+function pickOpen(keys, now) {
+  if (keys.length <= TICK_MAX) return keys;
+  const isNew = (k) => k.metadata && k.metadata.s === 'new';
+  const fresh = keys.filter(isNew).slice(0, TICK_MAX / 2), rest = keys.filter((k) => !fresh.includes(k));
+  const room = TICK_MAX - fresh.length, turns = Math.ceil(rest.length / room);
+  const turn = Math.floor(now.getTime() / 900000) % turns; // the cron runs every 15 minutes;
+  return fresh.concat(rest.slice(turn * room, (turn + 1) * room));
+}
+
 // The cron. Returns a short log of what it did (handy for tests).
 async function tick(env, now = new Date(), f) {
   const log = [];
-  const keys = (await env.KV.list({ prefix: 'open:' })).keys.slice(0, 200);
+  const keys = pickOpen(await openKeys(env), now);
   let builds = 0;
   for (const k of keys) {
     const id = k.name.slice(5);
@@ -1294,6 +1412,7 @@ async function tick(env, now = new Date(), f) {
       await build(env, rec, f);
       changed = true;
       rec.alerts.built = now.toISOString(); log.push('built ' + id);
+      await env.KV.put(k.name, '1', { expirationTtl: KEEP }); // no longer marked new
     } else if (rec.status === 'built' && rec.sections.reviews && rec.sections.reviews.task && !rec.sections.reviews.newest_review && (rec.sections.reviews.tries || 0) < 4) {
       rec.sections.reviews.tries = (rec.sections.reviews.tries || 0) + 1;
       try { Object.assign(rec.sections.reviews, await reviewsCall(env, rec.sections.reviews.task, f)); } catch (e) { /* next run */ }
@@ -1332,6 +1451,7 @@ async function trySend(env, rec, now, f) {
   if (r.blocked) {
     if (rec.send_blocked === r.reason) return { changed: false, log: '' };
     rec.send_blocked = r.reason;
+    if (r.reason === ALL_LEFT_OUT) await sendAlert(env, `Free report held for a person: ${rec.business_name}`, alertText(rec, 'Both checks passed, but every section of this report was left out, so it was NOT emailed. A person decides: fill real sections (both checks again), or write to the owner by hand.'), f, 'problem', rec.id);
     return { changed: true, log: 'blocked' };
   }
   rec.send_fails = (rec.send_fails || 0) + 1;
@@ -1348,7 +1468,7 @@ function reviewItem(r) {
   return { id: r.id, status: r.status, test: !!r.test, first_name: r.first_name, business_name: r.business_name, email: r.email,
     town: r.town, trade: r.trade, revenue: r.revenue || '', note: r.note || '', big_shop: !!r.big_shop,
     received: r.received, due: r.due, due_text: chicagoText(r.due), complete: !!r.complete, pending: r.pending || [],
-    report: `${SITE}/r/${r.token}/`, hash: r.hash || '', sections: r.sections || {}, lookup_error: r.lookup_error || '',
+    report: `${SITE}/r/${r.token}/`, hash: r.hash || '', sections: r.sections || {}, lookup_error: r.lookup_error || '', left_out_ok: true,
     checks: { 1: c['1'] || null, 2: c['2'] || null },
     needs: !r.complete ? 'fill pending sections first' : !(c['1'] && c['1'].result === 'pass' && c['1'].hash === r.hash) ? 'checker 1'
       : !(c['2'] && c['2'].result === 'pass' && c['2'].hash === r.hash) ? 'checker 2' : 'send' };
@@ -1356,7 +1476,7 @@ function reviewItem(r) {
 async function review(u, env) {
   if (!keyOk(env, u.searchParams.get('k'))) return json({ error: 'no' }, 403);
   const list = [];
-  for (const k of (await env.KV.list({ prefix: 'open:' })).keys) {
+  for (const k of (await openKeys(env))) {
     const r = await getJ(env, 'req:' + k.name.slice(5));
     if (!r || !['built', 'held', 'checked'].includes(r.status)) continue;
     list.push(reviewItem(r));
@@ -1531,7 +1651,7 @@ async function fill(req, env) {
   if (!ID.test(String(b.id || '')) || !FILL.includes(b.section) || !b.data || typeof b.data !== 'object') return json({ ok: false, error: 'bad fill' }, 400);
   const rec = await getJ(env, 'req:' + b.id);
   if (!rec) return json({ ok: false, error: 'not found' }, 404);
-  rec.sections[b.section] = b.data;
+  rec.sections[b.section] = plainLeftOut(b.section, b.data);
   const r = await saveReport(env, rec);
   await putJ(env, 'req:' + rec.id, rec, KEEP);
   return json({ ok: true, id: rec.id, complete: r.complete, pending: r.pending });
@@ -1539,7 +1659,7 @@ async function fill(req, env) {
 
 async function status(u, env) {
   if (!keyOk(env, u.searchParams.get('k'))) return json({ error: 'no' }, 403);
-  const keys = (await env.KV.list({ prefix: 'open:' })).keys;
+  const keys = (await openKeys(env));
   const now = Date.now(), list = [];
   for (const k of keys) {
     const r = await getJ(env, 'req:' + k.name.slice(5));
@@ -1591,7 +1711,7 @@ export default {
   },
   // for workers/test-freereport.mjs (plain node, no network)
   _t: { validate, businessClock, federalHolidays, isBusinessDay, local, fromLocal, chicagoText, isLive, deliverToOwner,
-    sendAlert, isTestRequest, plain, ownerEmail, mime, sendMail, sendBlock, check, review, trySend, sha, budgetLine, renderReport, submit, build, tick, TRADES, REVENUE,
+    sendAlert, isTestRequest, plain, ownerEmail, mime, sendMail, sendBlock, check, review, trySend, sha, budgetLine, renderReport, tradeKind, TOP_ORDER, plainLeftOut, GOOGLE_LEFT_LINE, HONEST_LINE, submit, build, tick, TRADES, REVENUE,
     fuTick, followup, startFollowups, fuHelpers, gmailThread, allowed, pickFixes },
 };
 

@@ -5,6 +5,7 @@
 //   POST /api/client-answer        {token, answers:[{item, answer, note}], test?}  -> saves, returns {saved:true}
 //   POST /api/client-answer        {token, question:{item|'_general', note}}       -> saves a question (not an answer)
 //   GET  /api/client-answer/state?t=<token>                                         -> that page's saved answers
+// Card price30 (kind "price", B13 Dec 13): answer must be exactly 'Too high' | 'Fair' | 'Too low'; note optional, max 300 chars.
 // Storage (KV binding KV):
 //   page:<token>          the page register (written by the weekly client-pages task through the Cloudflare API)
 //                         {client, client_name, week, created, items:{<id>:{title, choices?}}}
@@ -16,6 +17,11 @@
 //   qlog:<time>:<token>   one row per question (90 days)
 //   test:<token>          the TEST save done at deploy (never a client answer)
 //   html:<token>          the page itself (built by tools/make_client_page.py)
+//   src:<token>           OPTIONAL (Dec 13 2026): repo path of the page file, e.g. clients/pages/sarah-barre-harrison-2026-12-01.html.
+//                         When set, the page html and its register (<same name>.register.json) are read from bos-sites main
+//                         (public repo, raw.githubusercontent.com), so a merged PR is live with no KV write. Register items from
+//                         the repo are added on top of page:<token> (KV items are kept, repo wins on the same id). If GitHub can't
+//                         be reached, the old html:/page: keys are used. agg:/q:/ans: are never touched by this.
 //   alert:last            result of the last alert email (when ALERT_TO is set)
 // Alert email: optional (env.ALERT_TO via FormSubmit). OFF since Nov 15: FormSubmit rate-limits Worker IPs (429).
 // Alerts are sent by the client-pages scheduled task instead. No secrets in this file. Nothing here sends anything to a client.
@@ -23,6 +29,56 @@
 const TOKEN = /^[a-f0-9]{32,64}$/;
 const ITEM = /^[a-z0-9][a-z0-9-]{0,60}$/;
 const BASE = ['approved', 'change', 'done', 'help'];
+const SRC = /^clients\/pages\/[a-z0-9][a-z0-9-]{0,80}\.html$/;
+const RAW = 'https://raw.githubusercontent.com/nashvillecouchclub-beep/bos-sites/main/';
+const API = 'https://api.github.com/repos/nashvillecouchclub-beep/bos-sites/contents/';
+
+// Repo-backed page (Dec 13): returns {html, page} with KV fallback.
+async function getSrc(env, token) {
+  const src = await env.KV.get('src:' + token);
+  return src && SRC.test(src) ? src : null;
+}
+// env.GITHUB_TOKEN (optional secret, read-only on this one repo): lets the page load once the repo is private (Dec 22).
+// Not cached, because the answer is private. No token, or the token fails: the old public address is tried.
+async function rawGet(env, path, fresh) {
+  if (env.GITHUB_TOKEN) {
+    try {
+      const r = await fetch(API + path + '?ref=main', { headers: { Authorization: 'Bearer ' + env.GITHUB_TOKEN, Accept: 'application/vnd.github.raw+json', 'User-Agent': 'bookedout-answers', 'X-GitHub-Api-Version': '2022-11-28' }, redirect: 'manual', signal: AbortSignal.timeout(2000) });
+      const t = r.status === 200 ? await r.text() : '';
+      if (path.endsWith('.json') ? /^\s*\{/.test(t) : /<html/i.test(t)) return t;
+      console.log('client page: GitHub token read failed ' + r.status); // never the token or the page
+    } catch { /* fall through to the public address */ }
+  }
+  try {
+    const r = await fetch(RAW + path + (fresh ? '?v=' + Date.now() : ''), Object.assign({ signal: AbortSignal.timeout(3000) }, fresh ? {} : { cf: { cacheTtl: 60, cacheEverything: true } }));
+    return r.status === 200 ? await r.text() : null;
+  } catch { return null; }
+}
+async function repoReg(env, src, fresh) {
+  const t = await rawGet(env, src.replace(/\.html$/, '.register.json'), fresh);
+  let reg = null; try { reg = t ? JSON.parse(t) : null; } catch { reg = null; }
+  return reg && reg.client && reg.items && typeof reg.items === 'object' && !Array.isArray(reg.items) ? reg : null;
+}
+async function loadPage(env, token, fresh) {
+  const kv = JSON.parse((await env.KV.get('page:' + token)) || 'null');
+  const src = await getSrc(env, token);
+  if (!src) return kv;
+  const reg = await repoReg(env, src, fresh);
+  if (!reg || (kv && reg.client && kv.client && reg.client !== kv.client)) return kv;
+  const base = kv || { client: reg.client, client_name: reg.client_name, week: reg.week, items: {} };
+  return { ...base, items: { ...(base.items || {}), ...reg.items } };
+}
+async function loadHtml(env, token) {
+  const src = await getSrc(env, token);
+  if (src) {
+    // Serve the repo page only when its register also loads, so every card shown can be saved.
+    const [h, reg] = await Promise.all([rawGet(env, src), repoReg(env, src)]);
+    const kv = JSON.parse((await env.KV.get('page:' + token)) || 'null');
+    const same = !kv || !kv.client || reg && reg.client === kv.client;
+    if (h && reg && same && h.length > 1000 && /<html/i.test(h)) return h;
+  }
+  return await env.KV.get('html:' + token);
+}
 
 export default {
   async fetch(req, env, ctx) {
@@ -35,7 +91,7 @@ export default {
       const m = p.match(/^\/c\/([a-f0-9]{32,64})$/);
       if (m && req.method === 'GET') {
         if (!u.pathname.endsWith('/')) return Response.redirect(`https://getbookedoutsolutions.com/c/${m[1]}/`, 301);
-        const html = await env.KV.get('html:' + m[1]);
+        const html = await loadHtml(env, m[1]);
         return new Response(html || GONE, { status: html ? 200 : 404, headers: {
           'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store',
           'x-robots-tag': 'noindex, nofollow', 'referrer-policy': 'no-referrer', 'x-frame-options': 'SAMEORIGIN' } });
@@ -47,14 +103,23 @@ export default {
   },
 };
 
+// B13 (Rickey approved Dec 13): the day-30 "Is this priced right?" card. Strict: only these three answers
+// (no approved/change/done/help), optional short note. Feeds "price by wave" planning via agg:/ans:/log: like any card.
+const PRICE = ['Too high', 'Fair', 'Too low'];
+const PRICE_NOTE_MAX = 300;
+const isPriceItem = (item, def) => item === 'price30' || (def && def.kind === 'price');
+
 async function answer(req, env, ctx) {
   const raw = await req.text();
   if (raw.length > 20000) return json({ saved: false, error: 'too big' }, 413);
   let b; try { b = JSON.parse(raw); } catch { return json({ saved: false, error: 'bad json' }, 400); }
   const token = String(b.token || '');
   if (!TOKEN.test(token)) return json({ saved: false, error: 'bad page' }, 400);
-  const page = JSON.parse((await env.KV.get('page:' + token)) || 'null');
+  let page = await loadPage(env, token);
   if (!page) return json({ saved: false, error: 'unknown page' }, 404);
+  // A card just merged can be newer than the cached register: re-read it fresh once before refusing.
+  const want = [].concat(Array.isArray(b.answers) ? b.answers.map((a) => String(a && a.item || '')) : [], b.question && b.question.item && b.question.item !== '_general' ? [String(b.question.item)] : []);
+  if (want.some((i) => !(page.items && page.items[i])) && (await getSrc(env, token))) page = (await loadPage(env, token, true)) || page;
   const now = new Date().toISOString();
   if (b.test === true) {
     await env.KV.put('test:' + token, JSON.stringify({ time: now, note: String(b.note || '').slice(0, 200) }), { expirationTtl: 60 * 60 * 24 * 30 });
@@ -69,7 +134,11 @@ async function answer(req, env, ctx) {
     const def = page.items && page.items[item];
     if (!ITEM.test(item) || !def) return json({ saved: false, error: 'unknown item ' + item.slice(0, 40) }, 400);
     const ans = String(a.answer || '').slice(0, 60);
-    if (!BASE.includes(ans) && !(def.choices || []).includes(ans)) return json({ saved: false, error: 'bad answer' }, 400);
+    if (isPriceItem(item, def)) {
+      if (typeof a.answer !== 'string' || !PRICE.includes(a.answer)) return json({ saved: false, error: 'bad answer' }, 400);
+      if (a.note != null && typeof a.note !== 'string') return json({ saved: false, error: 'bad note' }, 400);
+      if ((a.note || '').length > PRICE_NOTE_MAX) return json({ saved: false, error: 'note too long' }, 400);
+    } else if (!BASE.includes(ans) && !(def.choices || []).includes(ans)) return json({ saved: false, error: 'bad answer' }, 400);
     const note = String(a.note || '').slice(0, 2000);
     if (ans === 'change' && !note.trim()) return json({ saved: false, error: 'empty change note' }, 400);
     rows.push({ client: page.client, token, item, title: def.title || item, answer: ans, note, time: now });
@@ -108,7 +177,7 @@ async function question(env, page, token, q, now) {
 async function state(u, env) {
   const token = u.searchParams.get('t') || '';
   if (!TOKEN.test(token)) return json({ error: 'bad page' }, 400);
-  if (!(await env.KV.get('page:' + token))) return json({ error: 'unknown page' }, 404);
+  if (!(await env.KV.get('page:' + token)) && !(await getSrc(env, token))) return json({ error: 'unknown page' }, 404);
   const out = JSON.parse((await env.KV.get('agg:' + token)) || '{}');
   const keys = (await env.KV.list({ prefix: `ans:${token}:` })).keys;
   for (const k of keys) {

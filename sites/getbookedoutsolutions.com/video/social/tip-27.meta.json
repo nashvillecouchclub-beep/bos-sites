@@ -1,0 +1,101 @@
+{
+ "brand": "booked-out",
+ "seconds": 28.68,
+ "frames": 860,
+ "fps": 30,
+ "w": 1080,
+ "h": 1920,
+ "fonts_loaded": true,
+ "captions_burned": true,
+ "captions_note": "no voice-over; every word is on screen, timed for reading",
+ "ends_with_cta": true,
+ "cta_url": "getbookedoutsolutions.com/newsletter",
+ "music": "original, made in code (drive)",
+ "shows_person_as_real": false,
+ "ai_person": false,
+ "target_seconds": [
+  15,
+  30
+ ],
+ "comment_prompt": "Got a go-to shop in another trade?",
+ "safe_zone": {
+  "zone": {
+   "x0": 120,
+   "x1": 900,
+   "y0": 270,
+   "y1": 1150
+  },
+  "extent": {
+   "x0": 120,
+   "y0": 286,
+   "x1": 900,
+   "y1": 1132
+  },
+  "ok": true,
+  "outside": [],
+  "frames_checked": 860,
+  "fit_scale": [
+   1,
+   1,
+   1,
+   1,
+   1,
+   1,
+   0.96
+  ]
+ },
+ "beats": [
+  {
+   "kind": "hook",
+   "t0": 0.0,
+   "t1": 3.22,
+   "text": "Your next referral is in another trade",
+   "kicker": "REFERRALS"
+  },
+  {
+   "kind": "step",
+   "t0": 3.22,
+   "t1": 7.65,
+   "n": 1,
+   "big": "One honest shop per trade",
+   "small": "Ask your techs who they'd hire"
+  },
+  {
+   "kind": "step",
+   "t0": 7.65,
+   "t1": 12.09,
+   "n": 2,
+   "big": "Buy the owner a coffee",
+   "small": "Ask what jobs they want most"
+  },
+  {
+   "kind": "step",
+   "t0": 12.09,
+   "t1": 15.31,
+   "n": 3,
+   "big": "Send good work first",
+   "small": "Don't keep score"
+  },
+  {
+   "kind": "example",
+   "t0": 15.31,
+   "t1": 21.26,
+   "text": "I can't do that, but I trust Smith Electric. Want me to text you their number?"
+  },
+  {
+   "kind": "comment",
+   "t0": 21.26,
+   "t1": 25.08,
+   "ask": "Got a go-to shop in another trade?",
+   "answers": "YES|NOT YET"
+  },
+  {
+   "kind": "cta",
+   "t0": 25.08,
+   "t1": 28.68,
+   "line1": "Get one free tip like this every week",
+   "line2": "The Booked Out Brief",
+   "url": "getbookedoutsolutions.com/newsletter"
+  }
+ ]
+}

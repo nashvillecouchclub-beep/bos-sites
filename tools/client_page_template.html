@@ -130,7 +130,11 @@ function cardHTML(it){
   if(rest.length)h+='<details><summary><span class="o">Read all of it ▾</span><span class="c">Show less ▴</span></summary>'+renderBody(rest)+(it.sign?'<div class="sig">'+esc(PAGE.signoff)+'</div>':'')+'</details>';
   else if(it.sign)h+='<div class="sig">'+esc(PAGE.signoff)+'</div>';
   h+='</div>';
-  if(todo){
+  if(it.kind==="price"){
+    var mx=it.max_note||300;
+    h+='<label class="l" for="pn-'+it.id+'">'+esc(it.note_label||"Want to say more? (optional)")+'</label><textarea id="pn-'+it.id+'" maxlength="'+mx+'" style="min-height:4rem"></textarea>';
+    h+='<div class="btns">';(it.choice||[]).forEach(function(c){h+='<button class="btn pick" type="button" data-act="pick" data-id="'+it.id+'" data-v="'+esc(c)+'">'+esc(c)+'</button>'});h+='</div>';
+  }else if(todo){
     if(it.guide)h+='<div class="btns"><a class="btn link" href="'+esc(it.guide)+'" target="_blank" rel="noopener">Open the step-by-step guide</a></div>';
     if(it.input)h+='<label class="l" for="in-'+it.id+'">'+esc(it.input)+'</label><input class="in" id="in-'+it.id+'" type="text" maxlength="200" autocomplete="off">';
     h+='<div class="btns"><button class="btn yes" type="button" data-act="done" data-id="'+it.id+'">Done</button><button class="btn chg" type="button" data-act="help" data-id="'+it.id+'">I need help</button></div>';
@@ -167,7 +171,7 @@ function showState(id){
   if(a.answer==="change"){c.classList.add("ch");st.className="state ch";st.innerHTML="You asked for a change.<small>"+esc(a.note||"")+"</small>"}
   else if(a.answer==="help"){c.classList.add("ch");st.className="state ch";st.innerHTML="You asked for help. We'll reach out.<small>"+esc(a.note||"")+"</small>"}
   else if(a.answer==="done"){c.classList.add("ok");st.className="state ok";st.innerHTML="✓ Done"+(a.note?"<small>"+esc(a.note)+"</small>":"")}
-  else{c.classList.add("ok");st.className="state ok";st.innerHTML=(a.answer==="approved"?"✓ Approved":"✓ Your answer: "+esc(a.answer))}
+  else{c.classList.add("ok");st.className="state ok";st.innerHTML=(a.answer==="approved"?"✓ Approved":"✓ Your answer: "+esc(a.answer))+(ALL[id]&&ALL[id].kind==="price"&&a.note?"<small>"+esc(a.note)+"</small>":"")}
 }
 function progress(){var ids=Object.keys(ALL),n=ids.filter(function(i){return answers[i]}).length;document.getElementById("pn").textContent=n+" of "+ids.length;document.getElementById("pt").style.width=(ids.length?n/ids.length*100:0)+"%";document.getElementById("finish").classList.toggle("show",ids.length>0&&n===ids.length)}
 function box(kind,big,small){var c=document.getElementById("confirm");c.className="confirm show"+(kind?" "+kind:"");document.getElementById("cbig").textContent=big;document.getElementById("csmall").textContent=small||""}
@@ -199,7 +203,7 @@ document.addEventListener("click",function(e){
   if(act==="ask"){var qb=document.getElementById("qb-"+id);qb.classList.toggle("show");if(qb.classList.contains("show"))document.getElementById("qt-"+id).focus();return}
   if(act==="sendq"){saveQ(id);return}
   if(act==="yes")save([rec(id,"approved")],"Got it! Approved: "+ALL[id].title);
-  else if(act==="pick"){var v=b.getAttribute("data-v");save([rec(id,v)],"Got it! Your answer: "+v)}
+  else if(act==="pick"){var v=b.getAttribute("data-v"),pn=document.getElementById("pn-"+id);save([rec(id,v,pn?pn.value.trim():"")],"Got it! Your answer: "+v)}
   else if(act==="chg"||act==="help"){var cb=document.getElementById("cb-"+id);cb.classList.toggle("show");if(cb.classList.contains("show"))document.getElementById("ta-"+id).focus()}
   else if(act==="send"){var note=document.getElementById("ta-"+id).value.trim();if(!note){document.getElementById("ta-"+id).focus();box("err","Please type what to change first.","Then tap Send.");return}
     save([rec(id,"change",note)],"Got it! We'll change it: "+ALL[id].title);document.getElementById("cb-"+id).classList.remove("show")}

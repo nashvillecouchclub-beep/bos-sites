@@ -1,8 +1,8 @@
 """Builds the client help guides from clients/guides.json.
 
 One page per step only the client can do, at getbookedoutsolutions.com/help/<id>/ :
-what you need, numbered steps, the narrated walkthrough video (help/<id>/walkthrough.mp4
-when it exists), fixes for common problems, and what we do next. Plus /help/ index.
+what you need, numbered steps (a step may carry "img": one picture or a list, files in help/<id>/,
+plus "alt"), the narrated walkthrough video (help/<id>/walkthrough.mp4 when it exists), fixes for common problems, and what we do next. Plus /help/ index.
 Run before make_manifest.py.
 """
 import html, json, os, sys
@@ -25,6 +25,8 @@ ol.steps b{display:block;font:700 20px/1.3 "Bricolage Grotesque",sans-serif;marg
 .box{background:#141A36;border-radius:16px;padding:18px;margin:0 0 22px}.box h2{margin:0 0 8px;font:700 21px "Bricolage Grotesque",sans-serif}
 .box ul{margin:0;padding-left:20px}.box li{margin:4px 0}
 h2.sec{font:700 24px "Bricolage Grotesque",sans-serif;margin:30px 0 12px}
+ol.steps .shots{display:flex;flex-wrap:wrap;gap:12px;margin:12px 0 0}
+ol.steps .shots img{display:block;width:100%;max-width:240px;height:auto;border-radius:12px;border:1px solid #262E55}
 .guides a{display:block;background:#141A36;border:1px solid #262E55;border-radius:14px;padding:16px;margin:0 0 12px;color:#F3F4F8;text-decoration:none;font-weight:600}
 """
 
@@ -38,13 +40,33 @@ def shell(title, body):
 </div></body></html>"""
 
 
+def shots(g, s):
+    imgs = s.get('img') or []
+    if isinstance(imgs, str):
+        imgs = [imgs]
+    alts = s.get('alt') or []
+    if isinstance(alts, str):
+        alts = [alts]
+    out = ''
+    for i, f in enumerate(imgs):
+        w, h = 600, 1300
+        try:
+            from PIL import Image
+            w, h = Image.open(os.path.join(SITE, 'help', g['id'], f)).size
+        except Exception:
+            pass
+        alt = alts[i] if i < len(alts) else s['title']
+        out += f'<img src="/help/{E(g["id"])}/{E(f)}" alt="{E(alt)}" width="{w}" height="{h}" loading="lazy">'
+    return f'<div class="shots">{out}</div>' if out else ''
+
+
 def guide_page(g):
     d = os.path.join(SITE, 'help', g['id'])
     has_video = os.path.exists(os.path.join(d, 'walkthrough.mp4'))
     video = (f'<video controls playsinline preload="metadata" poster="/help/{g["id"]}/poster.png">'
              f'<source src="/help/{g["id"]}/walkthrough.mp4" type="video/mp4"></video>') if has_video else ''
     before = ''.join(f'<li>{E(x)}</li>' for x in g['before'])
-    steps = ''.join(f'<li><b>{E(s["title"])}</b>{E(s["text"])}</li>' for s in g['steps'])
+    steps = ''.join(f'<li><b>{E(s["title"])}</b>{E(s["text"])}{shots(g, s)}</li>' for s in g['steps'])
     trouble = ''.join(f'<li>{E(x)}</li>' for x in g['trouble'])
     body = (f'<p class="crumb"><a href="/help/">All guides</a></p><h1>{E(g["title"])}</h1>'
             f'<p class="lead">{E(g["intro"])} {E(g["time"])}.</p>{video}'

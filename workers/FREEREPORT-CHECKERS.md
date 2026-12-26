@@ -33,8 +33,8 @@ Fail the report if any of these is not true:
 Fail the report if any of these is not true:
 - The locked free report wording is unchanged. It is called the "free report", never "free look" or "free check".
   The header line is "Built from your real Google listing and a few quick checks. It is yours to keep."
-  The next step reads "Start your free 30 days" and "Nothing is charged for 30 days. Cancel any time with one reply."
-  The budget line reads "Shops your size spend 6 to 8% of revenue to grow; for you that's ... Core is $997."
+  The next step reads "Start your free 30 days" and "If you pay every 30 days, nothing is charged for 30 days. Cancel any time with one reply."
+  The budget line reads "Shops your size spend 6 to 8% of revenue to grow; for you that's ... Core is $497 every 30 days."
 - Nothing promises or implies jobs, calls, revenue, a ranking or a result ("you will rank", "more jobs guaranteed", and so on).
 - There are no long dashes and no emojis anywhere in what the owner sees, including review text.
 - It doesn't lead with AI, names none of our tools or how we run (no Claude, no agents, no stack), and says
@@ -46,6 +46,10 @@ Fail the report if any of these is not true:
 - It is not a fake TEST shop sent as real (the review list shows `test`), and the owner's email looks like a real
   business or personal address.
 - Then re-check checker 1's two riskiest facts yourself (rank and review gap) against `sections`.
+- (Dec 13, B6) The line "We can't promise rankings or jobs. Here's exactly what we found and what we'd fix." shows exactly once,
+  word for word, just above section 1. (B7) The order of the first 5 sections follows the trade: heating and air, plumbing,
+  electrical and other demand trades show Google, newest review, booking test first; visual trades (niche slug) show the
+  booking test first; anything else keeps Google, review, ChatGPT and Gemini, booking, category. Only the order differs.
 
 ## Timing (scheduled task, created only when GO LIVE is near)
 - One cloud scheduled task, "Free report checkers", runs every hour from 7 am to 7 pm Central on weekdays, plus once at

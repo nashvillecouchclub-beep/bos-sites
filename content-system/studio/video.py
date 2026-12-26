@@ -48,7 +48,8 @@ def timeline(s):
     if s.get('problem'): add('problem', rt(s['problem']), text=s['problem'])
     for i, st in enumerate(s['steps'][:3]):
         add('step', rt(st['big'] + ' ' + st.get('small', ''), 1.6), n=i + 1, big=st['big'], small=st.get('small', ''))
-    if s.get('example'): add('example', rt(s['example'], 1.8, 3.2), text=s['example'])
+    if s.get('example'):   # optional example_label (Dec 2): default TRY SAYING (quoted); any other label shows plain text
+        add('example', rt(s['example'], 1.8, 3.2), text=s['example'], label=s.get('example_label', 'TRY SAYING'))
     if s.get('mistake'): add('problem', rt(s['mistake']), text=s['mistake'], label='The common mistake')
     if s.get('comment'):
         c = s['comment']
@@ -194,7 +195,9 @@ def build_html(bid, s, beats, total):
             inner = (f'<div class="stepnum accentbg display">{bt["n"]}</div><div class="display stepbig">{q(bt["big"])}</div>'
                      f'<div class="stepsmall muted">{q(bt["small"])}</div>')
         elif k == 'example':
-            inner = f'<div class="example panel"><span class="say accent">TRY SAYING</span>“{q(bt["text"])}”</div>'
+            lab = bt.get('label') or 'TRY SAYING'
+            body = f'“{q(bt["text"])}”' if lab == 'TRY SAYING' else q(bt['text'])
+            inner = f'<div class="example panel"><span class="say accent">{q(lab)}</span>{body}</div>'
         elif k == 'comment':
             inner = (f'<div class="label accent">Comment below</div><div class="display problem">{q(bt["ask"])}</div>'
                      + (f'<div class="answers">' + ''.join(f'<span class="ans accentbg">{q(a.strip())}</span>' for a in bt['answers'].split('|') if a.strip()) + '</div>' if bt.get('answers') else ''))

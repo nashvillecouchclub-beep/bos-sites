@@ -208,5 +208,20 @@
   "id": "deploy-social-videos-nov30",
   "site": "getbookedoutsolutions.com",
   "do": "deploy"
+ },
+ {
+  "id": "deploy-social-videos-dec2",
+  "site": "getbookedoutsolutions.com",
+  "do": "deploy"
+ },
+ {
+  "id": "deploy-social-videos-dec3",
+  "site": "getbookedoutsolutions.com",
+  "do": "deploy"
+ },
+ {
+  "id": "2026-12-04-stonesriver-real-office-photos",
+  "site": "stonesrivertherapy.com",
+  "do": "deploy"
  }
 ]

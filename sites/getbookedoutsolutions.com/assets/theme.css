@@ -304,7 +304,7 @@ footer .legal{border-color:rgba(237,181,71,.12)}
 .msg small{display:block;font:500 9.5px/1.2 var(--mono);letter-spacing:.1em;text-transform:uppercase;margin-bottom:6px;opacity:.7}
 .msg.out{align-self:flex-end;background:var(--ink);color:var(--ontext);border-bottom-right-radius:6px}
 .msg.in{align-self:flex-start;background:#fff;border:1px solid var(--line);border-bottom-left-radius:6px}
-.msg.sys{align-self:center;background:transparent;font:500 10px/1.3 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--muted);padding:2px}
+.msg.sys{align-self:center;background:transparent;font:500 12px/1.3 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--muted);padding:2px}
 .msg.win{align-self:stretch;max-width:none;background:var(--goldgrad);color:#140F02;text-align:center;font:800 15px/1.25 var(--disp)}
 .msg.win .stamp{display:inline-block;font:800 22px/1 var(--disp);letter-spacing:.04em;border:3px solid #140F02;border-radius:8px;padding:6px 12px;transform:rotate(-6deg);margin-bottom:8px}
 .story-extras{display:grid;gap:16px;margin-top:clamp(56px,7vw,100px)}
@@ -674,7 +674,7 @@ html,body{overflow-x:clip;max-width:100%}
   .msg small{font-size:9.5px}
   .msg.win{font-size:15px}
   .msg.win .stamp{font-size:19px}
-  .msg.sys{font-size:10px}
+  .msg.sys{font-size:12px}
   .story-phone{top:64px;padding-bottom:8px}
   .sstep{min-height:85svh;justify-content:flex-end;padding-bottom:4svh}
 }
