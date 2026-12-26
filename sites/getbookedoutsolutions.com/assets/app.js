@@ -828,6 +828,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
     '<button class="bk-fab" type="button" aria-expanded="false" aria-controls="bk-panel"><span class="bk-dot">B</span><span>Ask Booker<small>Questions, any time</small></span></button>' +
     '<div class="bk-panel" id="bk-panel" role="dialog" aria-label="Chat with Booker, our AI assistant">' +
     '<div class="bk-head"><span class="bk-dot" style="width:38px;height:38px;border-radius:50%;background:var(--goldgrad);display:grid;place-items:center;color:var(--ink);font:800 16px/1 var(--disp)">B</span><span><b>Booker</b><small>Booked Out\'s AI assistant</small></span><button type="button" aria-label="Close chat">&times;</button></div>' +
+    '<a class="bk-call" href="tel:+16158211607" style="display:flex;align-items:center;justify-content:center;min-height:48px;padding:8px 16px;background:var(--goldgrad);color:#140F02;font:700 16px/1.25 var(--body);text-align:center;text-decoration:none">Call Booker now: (615) 821-1607</a>' +
     '<div class="bk-log" id="bk-log" aria-live="polite"></div>' +
     '<form class="bk-row" id="bk-form"><label for="bk-in" class="sr">Message Booker</label><input id="bk-in" autocomplete="off" placeholder="Type a question"><button class="talk" type="button" id="bk-talk">Talk</button><button type="submit">Send</button></form>' +
     '<p class="bk-fine">Booker is an AI assistant, never a person. He never asks for anything private and hands anything he can\'t answer to Rickey by email.</p></div>';
