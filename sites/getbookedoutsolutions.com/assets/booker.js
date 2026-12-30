@@ -47,7 +47,7 @@
     [/contract|cancel/i, "No contract. Reply \"cancel\" to any email and nothing more is charged. Anything else on your mind?"],
     [/human|person|real|ai\b|robot/i, "I'm Booker, Booked Out's AI assistant, not a person. If you'd like Rickey, email rickey@getbookedoutsolutions.com and he'll write back."],
     [/free report|free look|free/i, "The free report is a one-page report on your own shop, built from your real Google listing. Ask for it on the Free report page and it lands in your inbox within 1 business day."],
-    [/./, "Good question. My full brain switches on when the site goes live. For now, Rickey can answer that by email at rickey@getbookedoutsolutions.com. What trade is your shop in?"]
+    [/./, "Good question. I don't have a sure answer for that one here. Email rickey@getbookedoutsolutions.com and you'll get an answer in writing. What trade is your shop in?"]
   ];
   var history = [];
   function add(who, text) {
