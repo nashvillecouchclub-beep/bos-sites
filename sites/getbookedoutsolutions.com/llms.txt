@@ -26,6 +26,7 @@
 - [Home](https://getbookedoutsolutions.com/)
 - [How it works](https://getbookedoutsolutions.com/how-it-works.html)
 - [Free report](https://getbookedoutsolutions.com/free-look.html)
+- [Short how-to videos](https://getbookedoutsolutions.com/videos): six short videos with written steps (quotes, voicemail, reviews, listings, website, past customers)
 - [About](https://getbookedoutsolutions.com/about.html)
 - [How we use AI](https://getbookedoutsolutions.com/how-we-use-ai.html)
 - [Heating and air](https://getbookedoutsolutions.com/hvac.html)
