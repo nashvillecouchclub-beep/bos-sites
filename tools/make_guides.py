@@ -27,6 +27,7 @@ ol.steps b{display:block;font:700 20px/1.3 "Bricolage Grotesque",sans-serif;marg
 h2.sec{font:700 24px "Bricolage Grotesque",sans-serif;margin:30px 0 12px}
 ol.steps .shots{display:flex;flex-wrap:wrap;gap:12px;margin:12px 0 0}
 ol.steps .shots img{display:block;width:100%;max-width:240px;height:auto;border-radius:12px;border:1px solid #262E55}
+ol.steps .shots img.wide{max-width:100%}
 .guides a{display:block;background:#141A36;border:1px solid #262E55;border-radius:14px;padding:16px;margin:0 0 12px;color:#F3F4F8;text-decoration:none;font-weight:600}
 """
 
@@ -56,7 +57,7 @@ def shots(g, s):
         except Exception:
             pass
         alt = alts[i] if i < len(alts) else s['title']
-        out += f'<img src="/help/{E(g["id"])}/{E(f)}" alt="{E(alt)}" width="{w}" height="{h}" loading="lazy">'
+        out += f'<img{" class=" + chr(34) + "wide" + chr(34) if w >= h else ""} src="/help/{E(g["id"])}/{E(f)}" alt="{E(alt)}" width="{w}" height="{h}" loading="lazy">'
     return f'<div class="shots">{out}</div>' if out else ''
 
 
