@@ -419,6 +419,61 @@
     "On a computer: open the same link in Chrome or Edge and click the install button at the right end of the address bar, or bookmark it."
    ],
    "after": "Your link is private to your business. If it ever gets into the wrong hands, email us and we'll give you a new one right away; the old one stops working."
+  },
+  {
+   "id": "youtube_access",
+   "title": "How to add a YouTube channel and invite us",
+   "time": "About 5 minutes, on a computer",
+   "intro": "This gives your short videos a home on YouTube. Every step has a picture with the button circled in red. We never need your password, and you can remove us any time.",
+   "before": [
+    "A computer (not your phone)",
+    "The Google account you use for your business"
+   ],
+   "steps": [
+    {
+     "title": "Make your channel",
+     "text": "Go to youtube.com/channel_switcher and sign in with your business Google account. Click Create a channel, type your business name, and click Create channel. If you see a box to check, check it first. If your business is already listed on this screen, click its name instead and go to the next step.",
+     "img": "1-create-channel.webp",
+     "alt": "The All channels screen on YouTube with the Create a channel button circled"
+    },
+    {
+     "title": "Open YouTube Studio, then Settings",
+     "text": "Go to studio.youtube.com. Your business name should show on the left. At the very bottom of the left side, click Settings (the gear).",
+     "img": "2-settings.webp",
+     "alt": "YouTube Studio with Settings circled at the bottom left"
+    },
+    {
+     "title": "Click Permissions",
+     "text": "A box opens in the middle of the screen. In the list on its left side, click Permissions. It's under Upload defaults.",
+     "img": "3-permissions.webp",
+     "alt": "The Settings box with Permissions circled in the list on the left"
+    },
+    {
+     "title": "Click Invite",
+     "text": "Invite is at the top right of the box. If you see a Move permissions button instead, click that first and follow what it says. Then Invite shows up.",
+     "img": "4-invite.webp",
+     "alt": "The Permissions screen with the Invite button circled at the top right"
+    },
+    {
+     "title": "Add us as a Manager",
+     "text": "In Email, type rickey@answeredreviewsco.com (that's Rickey's Google account for Booked Out). Click Access and pick Manager. Then click Done. If you see a Save button after that, click it too.",
+     "img": [
+      "5a-email.webp",
+      "5b-manager.webp"
+     ],
+     "alt": [
+      "The invite box with Email, Access and Done circled",
+      "The Access list with Manager circled"
+     ]
+    }
+   ],
+   "trouble": [
+    "No Permissions in the list? Look at the name on the left side of YouTube Studio. If it isn't your business, click your picture at the top right, click Switch account, and pick your business channel. Then open Settings again.",
+    "Still no Permissions? Make sure you're at studio.youtube.com on a computer. Regular youtube.com has its own Settings page, and Permissions isn't there.",
+    "Google asks you to confirm it's you? That's normal. Go ahead.",
+    "Something looks different from the pictures? Stop there, tap I need help on your page, and tell us what you see."
+   ],
+   "after": "We get an email from YouTube and accept the invite. Then we set up the channel for you. No video goes up until you've approved it."
   }
  ]
 }
